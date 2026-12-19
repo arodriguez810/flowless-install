@@ -180,9 +180,16 @@ func (o *Origen) DescargarCodigo(t *Tarea, c *Canje, destino string) error {
 	if !c.Codigo.Disponible {
 		return fmt.Errorf("el Flowless de origen no tiene ningún código marcado «para instalar»")
 	}
-	return Descargar(t, []string{c.Codigo.URL}, destino, c.Codigo.Sha256, map[string]string{
+	return Descargar(t, []string{o.urlPropia(c.Codigo.URL)}, destino, c.Codigo.Sha256, map[string]string{
 		"Authorization": "Bearer " + o.Sesion, "User-Agent": "FlowlessInstall/" + Version,
 	})
+}
+
+// urlPropia: la descarga va SIEMPRE a la dirección con la que se habló, sin
+// importar la que dé el origen: su APP_URL puede ser «localhost» (inalcanzable
+// desde otra máquina) y la sesión nunca debe viajar a otro servidor.
+func (o *Origen) urlPropia(string) string {
+	return o.Base + "/api/instalacion/v1/codigo"
 }
 
 // Instalado avisa al origen (le llega como evento `comunidad.instancia_instalada`).

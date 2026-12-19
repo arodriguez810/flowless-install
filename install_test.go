@@ -292,3 +292,13 @@ func TestSupervisorReiniciaYSeDetiene(t *testing.T) {
 		t.Fatal("el log no sale de su carpeta")
 	}
 }
+
+func TestDescargaSiempreDelOrigenConQueSeHablo(t *testing.T) {
+	o, _ := NuevoOrigen("http://192.168.1.20:8080")
+	if got := o.urlPropia("http://localhost:8080/api/instalacion/v1/codigo"); got != "http://192.168.1.20:8080/api/instalacion/v1/codigo" {
+		t.Fatalf("url: %s", got)
+	}
+	if got := o.urlPropia("https://otro-servidor.com/robar"); got != "http://192.168.1.20:8080/api/instalacion/v1/codigo" {
+		t.Fatalf("la sesión no puede viajar a otro servidor: %s", got)
+	}
+}
