@@ -1,0 +1,66 @@
+{
+    "_comment": "Pila nativa de la PC de desarrollo Windows (spec docs/spec-instalacion-facil-windows-nativo-y-flowless-install.md §4.1 en Flowless). Cada pieza se descarga, se comprueba su sha256 y se descomprime en <base>\\herramientas\\<clave>\\<version>. PHP y Node son las MISMAS versiones que deploy/php.json y deploy/node.json de Flowless (producción). Para actualizar: cambiar version, urls y sha256 (el oficial de cada proveedor) y publicar una versión nueva del instalador.",
+    "piezas": [
+        {
+            "clave": "php", "nombre": "PHP 8.3 (x64, NTS)", "version": "8.3.36",
+            "urls": [
+                "https://downloads.php.net/~windows/releases/php-8.3.36-nts-Win32-vs16-x64.zip",
+                "https://windows.php.net/downloads/releases/php-8.3.36-nts-Win32-vs16-x64.zip",
+                "https://windows.php.net/downloads/releases/archives/php-8.3.36-nts-Win32-vs16-x64.zip"
+            ],
+            "sha256": "3c9242622c7402b47c38d2ec2ed779cef3a290fd6f2bde6c35f9c482699e7900",
+            "exe": "php.exe"
+        },
+        {
+            "clave": "postgres", "nombre": "PostgreSQL 16", "version": "16.16",
+            "urls": ["https://get.enterprisedb.com/postgresql/postgresql-16.16-4-windows-x64-binaries.zip"],
+            "sha256": "0e826c1a89861d42ebd2cbbb39a98a6ee500e5a4777851b28649351813a9dd96",
+            "raiz": "pgsql",
+            "exe": "bin\\postgres.exe"
+        },
+        {
+            "clave": "caddy", "nombre": "Caddy (servidor web)", "version": "2.11.9",
+            "urls": ["https://github.com/caddyserver/caddy/releases/download/v2.11.9/caddy_2.11.9_windows_amd64.zip"],
+            "sha256": "ad93112d335ee687100c4c9f11bced16ca590377976b7fe7883882b9e797e472",
+            "exe": "caddy.exe"
+        },
+        {
+            "clave": "mailpit", "nombre": "Mailpit (correos de prueba)", "version": "1.35.1",
+            "urls": ["https://github.com/axllent/mailpit/releases/download/v1.35.1/mailpit-windows-amd64.zip"],
+            "sha256": "9d2c3cff5066130b4ec441a6d4e8bc53bc291ad9eaaab640ae120f912d708d27",
+            "exe": "mailpit.exe"
+        },
+        {
+            "clave": "node", "nombre": "Node.js 22 LTS", "version": "22.23.4",
+            "urls": [
+                "https://nodejs.org/dist/v22.23.4/node-v22.23.4-win-x64.zip",
+                "https://nodejs.org/download/release/v22.23.4/node-v22.23.4-win-x64.zip"
+            ],
+            "sha256": "cbc74b5e0982c9dbb41525fd8fb5dcd32fbee237863f7829072f4639a1ce5f20",
+            "raiz": "node-v22.23.4-win-x64",
+            "exe": "node.exe"
+        },
+        {
+            "clave": "git", "nombre": "Git (MinGit, portátil)", "version": "2.56.1.2",
+            "urls": ["https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.2/MinGit-2.56.1.2-64-bit.zip"],
+            "sha256": "e9a9cad9be796c049d2bf709aadb728d85615011675b8e0c67548bda66f30d28",
+            "exe": "cmd\\git.exe"
+        },
+        {
+            "clave": "composer", "nombre": "Composer", "version": "2.11.4",
+            "urls": ["https://getcomposer.org/download/2.11.4/composer.phar"],
+            "sha256": "564e8ef1c09f08d3e3244b652e61379ee5153a8ea014debce0490ac9f81ec8de",
+            "archivo": "composer.phar",
+            "exe": "composer.phar"
+        }
+    ],
+    "certificados": {
+        "_comment": "Certificados raíz para que PHP pueda llamar HTTPS (Windows no le da los suyos). Cambian seguido: se comprueban contra el .sha256 que publica curl.se en el momento.",
+        "url": "https://curl.se/ca/cacert.pem",
+        "sha256_url": "https://curl.se/ca/cacert.pem.sha256"
+    },
+    "vcredist": {
+        "_comment": "Runtime de Visual C++ 2015-2022 x64 (lo exigen PHP y PostgreSQL). Firmado por Microsoft: se comprueba la firma, no un sha (la URL siempre da la última).",
+        "url": "https://aka.ms/vs/17/release/vc_redist.x64.exe"
+    }
+}

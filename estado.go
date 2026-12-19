@@ -1,0 +1,149 @@
+package main
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"sync"
+)
+
+// Estado es el avance de Flowless Install. Vive en la carpeta de configuración
+// del usuario (no en la instancia): si hay que cerrar a mitad, al volver retoma.
+// Lo secreto (sesión con el origen, hash del administrador, clave de la base)
+// va aparte y SELLADO: DPAPI en Windows, archivo 0600 en Mac/Linux.
+type Estado struct {
+	mu sync.Mutex
+	Datos
+	sec Secretos
+}
+
+type Datos struct {
+	Base         string          `json:"base"`   // carpeta raíz (C:\Flowless)
+	Perfil       string          `json:"perfil"` // dev-windows | dev-docker | prod-windows | prod-linux
+	Carpeta      string          `json:"carpeta"`
+	Origen       string          `json:"origen"` // dirección del Flowless que dio el token
+	OrigenNombre string          `json:"origen_nombre"`
+	PerfilToken  string          `json:"perfil_token"` // dev | prod | any
+	AdminNombre  string          `json:"admin_nombre"`
+	AdminCorreo  string          `json:"admin_correo"`
+	ClaveOK      bool            `json:"clave_ok"`
+	Codigo       CodigoInfo      `json:"codigo"`
+	SesionVence  string          `json:"sesion_vence"`
+	PuertoWeb    int             `json:"puerto_web"`
+	PuertoDB     int             `json:"puerto_db"`
+	URL          string          `json:"url"`
+	Hechos       map[string]bool `json:"hechos"`
+	Opciones     map[string]bool `json:"opciones"`
+	Instalado    bool            `json:"instalado"`
+	Paso         string          `json:"paso"`
+}
+
+type CodigoInfo struct {
+	Disponible bool   `json:"disponible"`
+	Nombre     string `json:"nombre"`
+	Archivo    string `json:"archivo"`
+	Peso       int64  `json:"peso"`
+	Sha256     string `json:"sha256"`
+	URL        string `json:"url"`
+	Repo       string `json:"repo"` // alternativa: clonar un repositorio
+	Rama       string `json:"rama"`
+}
+
+type Secretos struct {
+	Sesion  string `json:"sesion"`
+	Hash    string `json:"hash"`
+	DBClave string `json:"db_clave"`
+}
+
+func carpetaEstado() string {
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		dir = os.TempDir()
+	}
+	return filepath.Join(dir, "flowless-install")
+}
+
+func archivoEstado() string { return filepath.Join(carpetaEstado(), "estado.json") }
+
+func nuevosDatos() Datos {
+	return Datos{Hechos: map[string]bool{}, Opciones: map[string]bool{"vite": true, "arranque": true, "acceso": true}}
+}
+
+func cargarEstado() (*Estado, error) {
+	e := &Estado{Datos: nuevosDatos()}
+	b, err := os.ReadFile(archivoEstado())
+	if err != nil {
+		if os.IsNotExist(err) {
+			return e, nil
+		}
+		return e, err
+	}
+	if err := json.Unmarshal(b, &e.Datos); err != nil {
+		return &Estado{Datos: nuevosDatos()}, err
+	}
+	if e.Hechos == nil {
+		e.Hechos = map[string]bool{}
+	}
+	if e.Opciones == nil {
+		e.Opciones = map[string]bool{}
+	}
+	if s, err := os.ReadFile(filepath.Join(carpetaEstado(), "secretos.bin")); err == nil {
+		if claro, err := abrirSello(s); err == nil {
+			_ = json.Unmarshal(claro, &e.sec)
+		}
+	}
+	return e, nil
+}
+
+func (e *Estado) Guardar() error {
+	if err := os.MkdirAll(carpetaEstado(), 0o700); err != nil {
+		return err
+	}
+	b, _ := json.MarshalIndent(e.Datos, "", "  ")
+	if err := os.WriteFile(archivoEstado(), b, 0o600); err != nil {
+		return err
+	}
+	claro, _ := json.Marshal(e.sec)
+	sellado, err := sellar(claro)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(carpetaEstado(), "secretos.bin"), sellado, 0o600)
+}
+
+func (e *Estado) Cambiar(fn func(*Estado)) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	fn(e)
+	_ = e.Guardar()
+}
+
+func (e *Estado) Copia() Datos {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	c := e.Datos
+	c.Hechos, c.Opciones = map[string]bool{}, map[string]bool{}
+	for k, v := range e.Hechos {
+		c.Hechos[k] = v
+	}
+	for k, v := range e.Opciones {
+		c.Opciones[k] = v
+	}
+	return c
+}
+
+func (e *Estado) Secretos() Secretos {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.sec
+}
+
+// Olvidar borra lo de la instalación (no la instancia ni la pila descargada).
+func (e *Estado) Olvidar() {
+	e.Cambiar(func(s *Estado) {
+		base := s.Base
+		s.Datos = nuevosDatos()
+		s.Base = base
+		s.sec = Secretos{}
+	})
+}

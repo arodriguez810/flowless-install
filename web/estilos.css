@@ -1,0 +1,77 @@
+:root {
+  --marca: #881337; --marca-oscura: #6b0941; --marca-clara: #fdf2f6;
+  --texto: #1f2937; --gris: #6b7280; --linea: #e5e7eb; --fondo: #f9fafb;
+  --ok: #047857; --ok-claro: #d1fae5; --aviso: #b45309; --aviso-claro: #fef3c7; --mal: #b91c1c; --mal-claro: #fee2e2;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --texto: #e5e7eb; --gris: #9ca3af; --linea: #374151; --fondo: #111827; --marca-clara: #3b0a20;
+    --ok-claro: #064e3b; --aviso-claro: #451a03; --mal-claro: #450a0a; }
+  body { background: #111827; }
+  .tarjeta, input, select { background: #1f2937 !important; color: var(--texto); }
+  h1, .tarjeta h2, .opcion h2 { color: #f9a8d4; }
+  .btn.sec { color: #f9a8d4; border-color: #f9a8d4; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; font: 15px/1.5 -apple-system, "Segoe UI", Inter, Roboto, sans-serif; color: var(--texto); background: var(--fondo); }
+.app { display: grid; grid-template-columns: 270px 1fr; min-height: 100vh; }
+.lado { background: linear-gradient(180deg, var(--marca), var(--marca-oscura)); color: #fff; padding: 24px 18px; display: flex; flex-direction: column; gap: 18px; }
+.marca { display: flex; align-items: center; gap: 12px; }
+.marca strong { display: block; font-size: 18px; } .marca small { opacity: .8; }
+/* El símbolo de Flowless (mismo que resources/brand/divisiones/flowless/favicon.svg), con un filo blanco para despegarlo del fondo oscuro. */
+.logo { width: 40px; height: 40px; flex: none; border-radius: 50%; box-shadow: 0 0 0 2px #fff; }
+.pasos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.pasos li { padding: 8px 10px; border-radius: 10px; opacity: .7; display: flex; gap: 10px; align-items: center; cursor: default; }
+.pasos li.hecho { opacity: .9; } .pasos li.hecho::before { content: "✓"; }
+.pasos li.actual { background: rgba(255,255,255,.16); opacity: 1; font-weight: 600; }
+.pasos li .n { width: 22px; height: 22px; border-radius: 50%; background: rgba(255,255,255,.2); display: grid; place-items: center; font-size: 12px; }
+.pasos li.hecho .n { display: none; }
+.pie { margin-top: auto; font-size: 12px; opacity: .75; }
+.vista { padding: 32px clamp(16px, 4vw, 48px); max-width: 960px; }
+h1 { font-size: 26px; margin: 0 0 6px; color: var(--marca); letter-spacing: -.01em; }
+.sub { color: var(--gris); margin: 0 0 22px; }
+.tarjeta { background: #fff; border: 1px solid var(--linea); border-radius: 14px; padding: 18px 20px; margin-bottom: 14px; }
+.tarjeta h2 { font-size: 15px; margin: 0 0 4px; color: var(--marca); }
+.tarjeta p { margin: 4px 0; }
+.fila { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.entre { justify-content: space-between; }
+.rejilla { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.dato small { display: block; color: var(--gris); font-size: 12px; } .dato b { font-size: 16px; }
+.btn { border: 0; border-radius: 999px; padding: 9px 18px; font-weight: 600; cursor: pointer; background: var(--marca); color: #fff; font-size: 14px; }
+.btn:hover { background: var(--marca-oscura); } .btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn.sec { background: transparent; color: var(--marca); border: 1px solid var(--marca); }
+.btn.peq { padding: 5px 12px; font-size: 13px; }
+.chip { display: inline-block; border-radius: 999px; padding: 2px 10px; font-size: 12px; font-weight: 600; }
+.chip.ok { background: var(--ok-claro); color: var(--ok); } .chip.aviso { background: var(--aviso-claro); color: var(--aviso); }
+.chip.mal { background: var(--mal-claro); color: var(--mal); } .chip.gris { background: var(--linea); color: var(--gris); }
+.opcion { border: 2px solid var(--linea); border-radius: 14px; padding: 16px; cursor: pointer; }
+.opcion.elegida { border-color: var(--marca); background: var(--marca-clara); }
+.opcion.apagada { opacity: .5; cursor: not-allowed; }
+label { display: block; font-size: 13px; font-weight: 600; margin: 10px 0 4px; }
+label.linea { display: flex; gap: 8px; align-items: center; font-weight: 500; }
+input[type=text], input[type=password], input[type=number], input[type=email] { width: 100%; padding: 9px 12px; border: 1px solid var(--linea); border-radius: 10px; font: inherit; background: #fff; }
+.registro { background: #0b1020; color: #d1d5db; border-radius: 12px; padding: 12px; font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace; height: 320px; overflow: auto; white-space: pre-wrap; }
+.aviso { background: var(--aviso-claro); color: var(--aviso); border-radius: 12px; padding: 10px 14px; margin: 10px 0; }
+.malo { background: var(--mal-claro); color: var(--mal); border-radius: 12px; padding: 10px 14px; margin: 10px 0; }
+.bueno { background: var(--ok-claro); color: var(--ok); border-radius: 12px; padding: 10px 14px; margin: 10px 0; }
+.secreto { font: 13px ui-monospace, Menlo, monospace; background: var(--fondo); border: 1px dashed var(--marca); padding: 10px; border-radius: 10px; word-break: break-all; }
+.acciones { display: flex; justify-content: space-between; margin-top: 18px; gap: 10px; }
+.req { display: grid; grid-template-columns: 1fr auto; gap: 10px; padding: 12px 0; border-top: 1px solid var(--linea); }
+.req:first-child { border-top: 0; }
+.req small { color: var(--gris); display: block; }
+.cargando { color: var(--gris); }
+@media (max-width: 760px) { .app { grid-template-columns: 1fr; } .lado { padding: 14px; } .pasos { flex-direction: row; overflow-x: auto; } .pie { display: none; } }
+/* Flowless Install */
+.barra { height: 8px; background: var(--linea); border-radius: 999px; overflow: hidden; margin: 8px 0; }
+.barra > i { display: block; height: 100%; background: var(--marca); transition: width .4s; }
+.lista-pasos { list-style: none; padding: 0; margin: 0; }
+.lista-pasos li { display: flex; gap: 10px; align-items: center; padding: 7px 0; border-top: 1px solid var(--linea); }
+.lista-pasos li:first-child { border-top: 0; }
+.lista-pasos .ic { width: 22px; text-align: center; }
+.lista-pasos li.ahora { font-weight: 600; color: var(--marca); }
+.servicio { display: grid; grid-template-columns: 14px 1fr auto; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--linea); }
+.servicio:first-child { border-top: 0; }
+.punto { width: 10px; height: 10px; border-radius: 50%; background: var(--gris); }
+.punto.corriendo { background: var(--ok); } .punto.fallando { background: var(--mal); } .punto.arrancando { background: var(--aviso); }
+.servicio small { color: var(--gris); display: block; }
+.grande { font-size: 18px; letter-spacing: .02em; }
+details summary { cursor: pointer; color: var(--gris); font-size: 13px; margin-top: 8px; }
