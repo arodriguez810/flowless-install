@@ -1,5 +1,6 @@
 ## Novedades de la 0.2
 
+- **El código se baja de GitHub, no del servidor de origen** (0.2.4): se descarga cifrado de este repositorio (release «codigo»); el Flowless de origen solo comprueba la contraseña, entrega la llave y anota el estado. Se comprueba la firma antes de abrirlo.
 - **Se actualiza solo**: al abrirse revisa si hay una versión más nueva, la baja comprobando su huella y se vuelve a abrir ya actualizado (desde la 0.2.3; quien tenga una anterior la baja una última vez).
 - **Si el Flowless de origen no pudo preparar el código**, se dice por qué en vez de esperar 15 minutos.
 - **Nada que escribir sobre el código**: siempre se descarga del Flowless que dio el token (si allá no hay una instancia marcada «para instalar», se instala el código de esa instancia, que se prepara solo). Ya no se pide repositorio, rama ni token de git.

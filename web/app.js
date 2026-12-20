@@ -190,7 +190,9 @@ function vPerfil() {
   ${aviso}
   <div class="tarjeta">
     <h2>Código</h2>
-    ${cod.disponible
+    ${cod.fuente === 'github'
+      ? `<p>Se instala <b>${esc(cod.nombre)}</b>, la versión publicada de ${esc(e.origen_nombre)}. Se descarga cifrada del repositorio de Flowless Install y se abre con la llave que da ${esc(e.origen_nombre)} tras comprobar la contraseña. No tienes que hacer nada.</p>`
+      : cod.disponible
       ? `<p>Se instala <b>${esc(cod.nombre)}</b> (${peso(cod.peso)}), la versión que ${esc(e.origen_nombre)} marcó «para instalar».</p>`
       : `<p>Se instala el código de <b>${esc(e.origen_nombre)}</b>. Lo está preparando allá (se hace una sola vez):
          al instalar se descarga en cuanto esté listo. No tienes que hacer nada.</p>`}

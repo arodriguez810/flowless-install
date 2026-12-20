@@ -32,7 +32,9 @@ Todas las versiones y sus huellas (`SHA256SUMS.txt`): [Releases](../../releases)
 1. Un **token de instalación**: lo da quien administra un Flowless que ya funciona, en **FLOW → Instalaciones → Nuevo token**. Sirve una sola vez y vence en unos días.
 2. La **contraseña del administrador** de la instancia nueva: se la dan junto con el token. Se comprueba en ese Flowless; este programa nunca la guarda.
 
-Sin token no se puede instalar: el código de Flowless no está en este repositorio, lo entrega el Flowless que emite el token.
+Sin token no se puede instalar. El código de Flowless se descarga **cifrado** de este repositorio (release «codigo», lo publica
+GitHub en cada versión de producción): solo se abre con la llave que entrega el Flowless que emitió el token, después de
+comprobar la contraseña. Así ese servidor no carga con las descargas, y el código no queda a la vista.
 
 ## Qué se puede instalar
 

@@ -54,6 +54,11 @@ type CodigoInfo struct {
 	Preparando bool `json:"preparando"`
 	// Error: el origen intentó armarlo y no pudo (su motivo): esperar no lo arregla.
 	Error string `json:"error,omitempty"`
+	// Fuente "github": el código está publicado CIFRADO en el repositorio de Flowless
+	// Install; el origen solo entrega su llave (codigo_github.go).
+	Fuente     string `json:"fuente,omitempty"`
+	Commit     string `json:"commit,omitempty"`
+	Manifiesto string `json:"manifiesto,omitempty"`
 }
 
 type Secretos struct {

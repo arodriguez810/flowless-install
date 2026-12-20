@@ -203,15 +203,25 @@ func (a *App) obtenerCodigo(t *Tarea, destino string) error {
 	if err != nil {
 		return err
 	}
-	if err := esperarCodigo(t, a, o, 15*time.Minute, 5*time.Second); err != nil {
-		return err
-	}
 	d := a.Estado.Copia()
-	zip := filepath.Join(d.Base, "descargas", "instancia-"+d.Codigo.Sha256[:12]+".zip")
-	t.Linea("Descargando «%s» desde %s (%s).", d.Codigo.Nombre, d.OrigenNombre, tamano(d.Codigo.Peso))
-	c := &Canje{Codigo: d.Codigo}
-	if err := o.DescargarCodigo(t, c, zip); err != nil {
-		return err
+	var zip string
+	if d.Codigo.Fuente == "github" && len(d.Codigo.Commit) >= 12 {
+		// Del repositorio de Flowless Install, cifrado: el origen solo da la llave.
+		zip = filepath.Join(d.Base, "descargas", "flowless-"+d.Codigo.Commit[:12]+".zip")
+		if err := codigoDeGitHub(t, o, d.Codigo, zip, 25*time.Minute, 15*time.Second); err != nil {
+			return err
+		}
+	} else {
+		if err := esperarCodigo(t, a, o, 15*time.Minute, 5*time.Second); err != nil {
+			return err
+		}
+		d = a.Estado.Copia()
+		zip = filepath.Join(d.Base, "descargas", "instancia-"+d.Codigo.Sha256[:12]+".zip")
+		t.Linea("Descargando «%s» desde %s (%s).", d.Codigo.Nombre, d.OrigenNombre, tamano(d.Codigo.Peso))
+		c := &Canje{Codigo: d.Codigo}
+		if err := o.DescargarCodigo(t, c, zip); err != nil {
+			return err
+		}
 	}
 	raiz, err := raizDelCodigo(zip)
 	if err != nil {
