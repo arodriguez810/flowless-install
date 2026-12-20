@@ -109,11 +109,12 @@ func partirRepo(s string) (string, string, error) {
 // ── El workflow ─────────────────────────────────────────────────────────────
 
 func contenidoFlujo(base, rama, goos string) string {
-	exe := filepath.Join(base, "flowless-install")
+	// La ruta es la del SERVIDOR destino (goos), no la de quien arma el flujo.
+	exe := strings.TrimRight(base, "/") + "/flowless-install"
 	run := fmt.Sprintf(`"%s" --desplegar --base "%s" --rama "%s"`, exe, base, rama)
 	shell := "bash"
 	if goos == "windows" {
-		exe += ".exe"
+		exe = strings.TrimRight(base, `\`) + `\flowless-install.exe`
 		run = fmt.Sprintf(`"%s" --desplegar --base "%s" --rama "%s"`, exe, base, rama)
 		shell = "cmd"
 	}

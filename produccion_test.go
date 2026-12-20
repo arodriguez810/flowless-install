@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"unicode/utf16"
@@ -84,7 +85,7 @@ func TestDescomprimirTarGz(t *testing.T) {
 	if err := DescomprimirTarGz(ok, dest, "node-v1"); err != nil {
 		t.Fatal(err)
 	}
-	if i, err := os.Stat(filepath.Join(dest, "bin", "node")); err != nil || i.Mode().Perm()&0o100 == 0 {
+	if i, err := os.Stat(filepath.Join(dest, "bin", "node")); err != nil || (runtime.GOOS != "windows" && i.Mode().Perm()&0o100 == 0) {
 		t.Fatalf("node debe quedar ejecutable: %v %v", i, err)
 	}
 	if b, err := os.ReadFile(filepath.Join(dest, "bin", "npm")); err != nil || string(b) != "js" {
@@ -198,11 +199,19 @@ func TestPasosDeProduccionEnOrden(t *testing.T) {
 }
 
 func TestEjecutorDeLinuxCorreComoFlowless(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("solo en Linux")
+	}
 	m, _ := leerManifiesto(manifiestoJSON)
 	e := &Estado{Datos: nuevosDatos()}
 	e.Perfil, e.Base = "prod-linux", "/opt/flowless"
 	ej := (&App{Estado: e, Manifiesto: m}).ejecutor()
-	if ej.usuario != "flowless" || ej.dir != filepath.Join("/opt/flowless", "instancia") {
+	// Como root (el instalador) se baja a flowless; como flowless (el despliegue del CI/CD) ya lo es.
+	quiere := ""
+	if os.Geteuid() == 0 {
+		quiere = "flowless"
+	}
+	if ej.usuario != quiere || ej.dir != filepath.Join("/opt/flowless", "instancia") {
 		t.Fatalf("en Linux de producción los comandos corren como flowless en la instancia: %+v", ej)
 	}
 	if !contieneTexto(ej.env, "HOME=/opt/flowless/datos/home") {
@@ -241,6 +250,9 @@ func TestEnvDeProduccion(t *testing.T) {
 }
 
 func TestArchivosDeLinux(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("archivos de un servidor Linux")
+	}
 	p := &Pila{Base: "/opt/flowless", Prod: true, goos: "linux", goarch: "amd64"}
 	n := sitioNginx(p.Instancia(), "")
 	if !strings.Contains(n, "server_name _;") || !strings.Contains(n, "root /opt/flowless/instancia/public;") || !strings.Contains(n, "unix:/run/php/flowless.sock") {
