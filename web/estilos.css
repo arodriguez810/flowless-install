@@ -75,3 +75,4 @@ input[type=text], input[type=password], input[type=number], input[type=email] { 
 .servicio small { color: var(--gris); display: block; }
 .grande { font-size: 18px; letter-spacing: .02em; }
 details summary { cursor: pointer; color: var(--gris); font-size: 13px; margin-top: 8px; }
+.tarjeta.aviso { border-color: var(--aviso); background: var(--aviso-claro); } .tarjeta.aviso h2 { color: var(--aviso); } code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .9em; }

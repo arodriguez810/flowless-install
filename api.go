@@ -33,12 +33,26 @@ func (a *App) supervisor() *Supervisor {
 	defer a.mu.Unlock()
 	if a.sup == nil {
 		d := a.Estado.Copia()
-		a.sup = NuevoSupervisor(filepath.Join(d.Base, "logs"), serviciosDev(a.pila(), d))
+		a.sup = NuevoSupervisor(filepath.Join(d.Base, "logs"), serviciosNativos(a.pila(), d))
 	}
 	return a.sup
 }
 
 func (a *App) nativo() bool { return a.Estado.Copia().Perfil == "dev-windows" }
+
+// servicios: el estado de lo que mantiene Flowless arriba, según cómo se instaló.
+func (a *App) servicios() []map[string]any {
+	d := a.Estado.Copia()
+	switch d.Perfil {
+	case "dev-windows":
+		return a.supervisor().Estado()
+	case "prod-windows":
+		return estadoServiciosWindows(a.pila(), d)
+	case "prod-linux":
+		return estadoServiciosLinux()
+	}
+	return nil
+}
 
 func (a *App) Index(web fs.FS) http.Handler { return http.FileServer(http.FS(web)) }
 
@@ -82,14 +96,19 @@ func (a *App) Rutas(mux *http.ServeMux) {
 			"estado":        d,
 			"perfiles":      PerfilesPara(d.PerfilToken),
 			"base_sugerida": baseSugerida(),
+			"bases":         map[string]string{"prod-linux": baseSugeridaPara("prod-linux"), "otros": baseSugerida()},
+			"admin":         esAdministrador(),
 			"pasos":         pasos,
 			"tarea":         a.tarea,
 			"equipo":        DetectarEquipo(def(d.Base, baseSugerida()), nil),
 			"tiene_hash":    a.Estado.Secretos().Hash != "",
 			"arranque":      tieneArranque(),
 		}
-		if d.Instalado && a.nativo() {
-			out["servicios"] = a.supervisor().Estado()
+		if d.Instalado {
+			out["servicios"] = a.servicios()
+			// En Windows Server el modo servicio es UNO (la tarea «Flowless»): se
+			// inicia, detiene o reinicia entero.
+			out["por_servicio"] = d.Perfil != "prod-windows"
 		}
 		return out, nil
 	})
@@ -138,6 +157,7 @@ func (a *App) Rutas(mux *http.ServeMux) {
 	h("/api/perfil", func(r *http.Request) (any, error) {
 		var in struct {
 			Perfil, Base, Repo, Rama, RepoToken string
+			Dominio, CorreoTLS                  string
 			Opciones                            map[string]bool
 		}
 		if err := leer(r, &in); err != nil {
@@ -146,7 +166,7 @@ func (a *App) Rutas(mux *http.ServeMux) {
 		if !a.Estado.Copia().ClaveOK {
 			return nil, errorf("primero comprueba la contraseña del administrador")
 		}
-		if err := a.prepararPerfil(in.Perfil, in.Base); err != nil {
+		if err := a.prepararPerfil(in.Perfil, in.Base, in.Dominio, in.CorreoTLS); err != nil {
 			return nil, err
 		}
 		a.Estado.Cambiar(func(s *Estado) {
@@ -194,8 +214,13 @@ func (a *App) Rutas(mux *http.ServeMux) {
 		if err := leer(r, &in); err != nil {
 			return nil, err
 		}
-		if !a.nativo() {
+		switch a.Estado.Copia().Perfil {
+		case "dev-docker":
 			return a.docker(in.Accion)
+		case "prod-windows":
+			return a.servicios(), tareaWindowsAccion(in.Accion)
+		case "prod-linux":
+			return a.servicios(), accionLinux(in.Clave, in.Accion)
 		}
 		sup := a.supervisor()
 		if in.Clave == "" || in.Clave == "todos" {
@@ -229,10 +254,31 @@ func (a *App) Rutas(mux *http.ServeMux) {
 	})
 
 	h("/api/log", func(r *http.Request) (any, error) {
-		if !a.nativo() {
+		clave := r.URL.Query().Get("clave")
+		switch d := a.Estado.Copia(); d.Perfil {
+		case "dev-docker":
 			return nil, errorf("en Docker los registros se ven con «docker compose logs»")
+		case "prod-linux":
+			return logLinux(clave, 300), nil
+		default:
+			// Windows (PC o servidor): el registro de cada servicio está en <base>\logs.
+			return (&Supervisor{logs: filepath.Join(d.Base, "logs")}).Log(clave, 300), nil
 		}
-		return a.supervisor().Log(r.URL.Query().Get("clave"), 300), nil
+	})
+
+	// Reabre el programa como administrador (servidor Windows). Suelta el candado
+	// antes, para que la copia elevada no se crea «la segunda».
+	h("/api/elevar", func(r *http.Request) (any, error) {
+		if esAdministrador() {
+			return map[string]any{"ok": true, "ya": true}, nil
+		}
+		_ = os.Remove(archivoCandado())
+		if err := elevar(); err != nil {
+			return nil, err
+		}
+		// Sin Salir(): borraría el candado que ya es de la copia elevada.
+		go func() { time.Sleep(500 * time.Millisecond); os.Exit(0) }()
+		return map[string]any{"ok": true}, nil
 	})
 
 	h("/api/mantenimiento", func(r *http.Request) (any, error) {
@@ -321,7 +367,7 @@ func (a *App) docker(accion string) (any, error) {
 
 func (a *App) mantenimiento(t *Tarea, accion string) error {
 	d := a.Estado.Copia()
-	if !a.nativo() {
+	if d.Perfil == "dev-docker" {
 		cmds := map[string][]string{
 			"migrar":       {"php", "artisan", "migrate", "--force"},
 			"compilar":     {"npm", "run", "build"},
@@ -331,28 +377,48 @@ func (a *App) mantenimiento(t *Tarea, accion string) error {
 		return t.Correr(d.Carpeta, nil, nil, time.Hour, nil, "docker", append([]string{"compose", "exec", "-T", "app"}, cmds...)...)
 	}
 	p := a.pila()
-	env := append(os.Environ(), p.Entorno()...)
-	inst := p.Instancia()
-	run := func(n string, as []string) error { return t.Correr(inst, env, nil, time.Hour, nil, n, as...) }
+	e := a.ejecutor()
+	prod := esProd(d.Perfil)
+	run := func(n string, as []string) error { return e.correr(t, time.Hour, nil, nil, n, as...) }
+	var err error
 	switch accion {
 	case "migrar":
 		n, as := p.Artisan("migrate", "--force")
-		return run(n, as)
+		err = run(n, as)
 	case "compilar":
 		n, as := p.npmCli("run", "build")
-		return run(n, as)
+		err = run(n, as)
 	case "limpiar":
 		n, as := p.Artisan("optimize:clear")
-		return run(n, as)
+		err = run(n, as)
 	case "dependencias":
-		n, as := p.Composer("install", "--no-interaction", "--prefer-dist", "--no-progress")
-		if err := run(n, as); err != nil {
-			return err
+		args := []string{"install", "--no-interaction", "--prefer-dist", "--no-progress", "--optimize-autoloader"}
+		if prod {
+			args = append(args, "--no-dev")
 		}
-		n, as = p.npmCli("install", "--no-audit", "--no-fund")
-		return run(n, as)
+		n, as := p.Composer(args...)
+		if err = run(n, as); err == nil {
+			verbo := "install"
+			if prod {
+				verbo = "ci"
+			}
+			n, as = p.npmCli(verbo, "--no-audit", "--no-fund")
+			err = run(n, as)
+		}
 	}
-	return nil
+	if err != nil || !prod {
+		return err
+	}
+	// En un servidor, después de cualquier cambio: cachés de nuevo y procesos
+	// reiniciados (la cola y PHP conservan el código viejo en memoria).
+	if err := a.optimizar(t); err != nil {
+		return err
+	}
+	t.Linea("Reiniciando PHP, la cola y las tareas…")
+	if d.Perfil == "prod-linux" {
+		return accionLinux("", "reiniciar")
+	}
+	return tareaWindowsAccion("reiniciar")
 }
 
 func leer(r *http.Request, v any) error {

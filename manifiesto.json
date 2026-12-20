@@ -1,8 +1,8 @@
 {
-    "_comment": "Pila nativa de la PC de desarrollo Windows (spec docs/spec-instalacion-facil-windows-nativo-y-flowless-install.md §4.1 en Flowless). Cada pieza se descarga, se comprueba su sha256 y se descomprime en <base>\\herramientas\\<clave>\\<version>. PHP y Node son las MISMAS versiones que deploy/php.json y deploy/node.json de Flowless (producción). Para actualizar: cambiar version, urls y sha256 (el oficial de cada proveedor) y publicar una versión nueva del instalador.",
+    "_comment": "Pila nativa de Windows (desarrollo y producción) y, en Linux, Node y Composer (PHP, PostgreSQL y nginx salen del gestor de paquetes). «sistemas» = windows | linux-amd64 | linux-arm64 (vacío = todos); «solo_dev» = no va en producción. Antes: pila nativa de la PC de desarrollo Windows (spec docs/spec-instalacion-facil-windows-nativo-y-flowless-install.md §4.1 en Flowless). Cada pieza se descarga, se comprueba su sha256 y se descomprime en <base>\\herramientas\\<clave>\\<version>. PHP y Node son las MISMAS versiones que deploy/php.json y deploy/node.json de Flowless (producción). Para actualizar: cambiar version, urls y sha256 (el oficial de cada proveedor) y publicar una versión nueva del instalador.",
     "piezas": [
         {
-            "clave": "php", "nombre": "PHP 8.3 (x64, NTS)", "version": "8.3.36",
+            "clave": "php", "sistemas": ["windows"], "nombre": "PHP 8.3 (x64, NTS)", "version": "8.3.36",
             "urls": [
                 "https://downloads.php.net/~windows/releases/php-8.3.36-nts-Win32-vs16-x64.zip",
                 "https://windows.php.net/downloads/releases/php-8.3.36-nts-Win32-vs16-x64.zip",
@@ -12,26 +12,26 @@
             "exe": "php.exe"
         },
         {
-            "clave": "postgres", "nombre": "PostgreSQL 16", "version": "16.16",
+            "clave": "postgres", "sistemas": ["windows"], "nombre": "PostgreSQL 16", "version": "16.16",
             "urls": ["https://get.enterprisedb.com/postgresql/postgresql-16.16-4-windows-x64-binaries.zip"],
             "sha256": "0e826c1a89861d42ebd2cbbb39a98a6ee500e5a4777851b28649351813a9dd96",
             "raiz": "pgsql",
             "exe": "bin\\postgres.exe"
         },
         {
-            "clave": "caddy", "nombre": "Caddy (servidor web)", "version": "2.11.9",
+            "clave": "caddy", "sistemas": ["windows"], "nombre": "Caddy (servidor web)", "version": "2.11.9",
             "urls": ["https://github.com/caddyserver/caddy/releases/download/v2.11.9/caddy_2.11.9_windows_amd64.zip"],
             "sha256": "ad93112d335ee687100c4c9f11bced16ca590377976b7fe7883882b9e797e472",
             "exe": "caddy.exe"
         },
         {
-            "clave": "mailpit", "nombre": "Mailpit (correos de prueba)", "version": "1.35.1",
+            "clave": "mailpit", "sistemas": ["windows"], "solo_dev": true, "nombre": "Mailpit (correos de prueba)", "version": "1.35.1",
             "urls": ["https://github.com/axllent/mailpit/releases/download/v1.35.1/mailpit-windows-amd64.zip"],
             "sha256": "9d2c3cff5066130b4ec441a6d4e8bc53bc291ad9eaaab640ae120f912d708d27",
             "exe": "mailpit.exe"
         },
         {
-            "clave": "node", "nombre": "Node.js 22 LTS", "version": "22.23.4",
+            "clave": "node", "sistemas": ["windows"], "nombre": "Node.js 22 LTS", "version": "22.23.4",
             "urls": [
                 "https://nodejs.org/dist/v22.23.4/node-v22.23.4-win-x64.zip",
                 "https://nodejs.org/download/release/v22.23.4/node-v22.23.4-win-x64.zip"
@@ -41,10 +41,24 @@
             "exe": "node.exe"
         },
         {
-            "clave": "git", "nombre": "Git (MinGit, portátil)", "version": "2.56.1.2",
+            "clave": "git", "sistemas": ["windows"], "nombre": "Git (MinGit, portátil)", "version": "2.56.1.2",
             "urls": ["https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.2/MinGit-2.56.1.2-64-bit.zip"],
             "sha256": "e9a9cad9be796c049d2bf709aadb728d85615011675b8e0c67548bda66f30d28",
             "exe": "cmd\\git.exe"
+        },
+        {
+            "clave": "node", "sistemas": ["linux-amd64"], "nombre": "Node.js 22 LTS", "version": "22.23.4",
+            "urls": ["https://nodejs.org/dist/v22.23.4/node-v22.23.4-linux-x64.tar.gz"],
+            "sha256": "b8492284c76a54baf58d61668dd0e41ee0fc98adabf9503d30f05d08f55b4406",
+            "raiz": "node-v22.23.4-linux-x64",
+            "exe": "bin/node"
+        },
+        {
+            "clave": "node", "sistemas": ["linux-arm64"], "nombre": "Node.js 22 LTS", "version": "22.23.4",
+            "urls": ["https://nodejs.org/dist/v22.23.4/node-v22.23.4-linux-arm64.tar.gz"],
+            "sha256": "f7a1e486dbc8b286847815b477d4fb5e9fb963ed4489c3e1588853d685f589f9",
+            "raiz": "node-v22.23.4-linux-arm64",
+            "exe": "bin/node"
         },
         {
             "clave": "composer", "nombre": "Composer", "version": "2.11.4",

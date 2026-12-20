@@ -26,6 +26,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"time"
 )
 
@@ -75,7 +76,17 @@ func main() {
 	servicios := flag.Bool("servicios", false, "levantar los servicios de la PC de desarrollo al arrancar")
 	_ = flag.Bool("panel", false, "abrir el panel (lo mismo que sin argumentos)")
 	puerto := flag.Int("puerto", 0, "puerto local de la interfaz (0 = uno libre)")
+	base := flag.String("base", "", "con --servicios: modo servicio de un servidor Windows (lo lanza la tarea «Flowless»)")
 	flag.Parse()
+
+	// Modo servicio del servidor Windows: sin interfaz, sin el estado de la persona.
+	if *servicios && *base != "" {
+		m, err := leerManifiesto(manifiestoJSON)
+		if err != nil {
+			log.Fatalf("manifiesto.json inválido: %v", err)
+		}
+		log.Fatal(ServirProduccion(*base, m))
+	}
 
 	// Una sola instancia: la segunda solo abre la ventana de la primera.
 	if url := otraInstancia(); url != "" {
@@ -125,6 +136,10 @@ func main() {
 
 	url := fmt.Sprintf("http://127.0.0.1:%d/?t=%s", pto, app.Token)
 	fmt.Printf("Flowless Install %s\nAbre: %s\n", Version, url)
+	if *consola && runtime.GOOS == "linux" && os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") == "" {
+		// Servidor sin pantalla: la interfaz solo escucha en 127.0.0.1 (a propósito).
+		fmt.Printf("\nEn un servidor sin pantalla, desde TU computadora:\n  ssh -L %d:127.0.0.1:%d usuario@este-servidor\ny abre la dirección de arriba en tu navegador.\n", pto, pto)
+	}
 	if !*consola && !*sinVentana {
 		if err := AbrirVentana(url); err != nil {
 			fmt.Printf("No pude abrir una ventana (%v): abre la dirección de arriba en tu navegador.\n", err)

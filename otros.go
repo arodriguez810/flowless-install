@@ -74,3 +74,6 @@ Terminal=false
 Categories=Development;
 `, exe)), 0o644)
 }
+
+// Fuera de Windows los servicios de producción los cuida systemd.
+func matarHijosAlSalir() {}

@@ -146,6 +146,27 @@ function vPerfil() {
       <h2>${esc(p.nombre)}</h2><p>${esc(p.descripcion)}</p>${x.motivo ? `<p class="sub" style="margin:6px 0 0">${esc(x.motivo)}</p>` : ''}</div>`
   }).join('')
   const nativo = elegido === 'dev-windows'
+  const prod = elegido.startsWith('prod-')
+  const baseDef = elegido === 'prod-linux' ? S.bases?.['prod-linux'] : S.base_sugerida
+  const baseVal = e.perfil === elegido && e.base ? e.base : baseDef
+  const ayudaBase = prod
+    ? (elegido === 'prod-linux'
+      ? 'Ahí quedan Node, el código y los registros. PHP, PostgreSQL y nginx se instalan del sistema.'
+      : 'Ahí quedan las herramientas, la base de datos, los registros y el código (unos 3 GB). Mejor una ruta corta, sin espacios.')
+    : nativo
+      ? 'Ahí quedan las herramientas, la base de datos, los registros y el código (unos 3 GB). Mejor una ruta corta, sin espacios.'
+      : 'Ahí queda el código; Docker guarda la base en sus volúmenes.'
+  let aviso = ''
+  if (elegido === 'prod-windows' && !S.admin) {
+    aviso = `<div class="tarjeta aviso"><h2>Hace falta abrirlo como administrador</h2>
+      <p>Un servidor instala servicios, abre el cortafuegos y crea una tarea que arranca con Windows.
+      Reábrelo como administrador <b>con tu misma cuenta</b> (así sigue donde ibas):</p>
+      <div class="acciones"><span></span><button class="btn" id="elevar">Reabrir como administrador</button></div></div>`
+  } else if (elegido === 'prod-linux' && !S.admin) {
+    aviso = `<div class="tarjeta aviso"><h2>Hace falta root</h2>
+      <p>Cierra este programa y vuelve a abrirlo con <code>sudo</code>. En un servidor sin pantalla:
+      <code>sudo ./flowless-install-linux-amd64 --consola</code> y sigue las instrucciones que imprime.</p></div>`
+  }
   return `
   <h1>Qué instalar</h1>
   <p class="sub">Elige el tipo de instalación. Solo se pueden elegir las que sirven en este equipo con tu token.</p>
@@ -153,11 +174,20 @@ function vPerfil() {
   <div class="tarjeta" style="margin-top:14px">
     <h2>Dónde</h2>
     <label for="base">Carpeta de Flowless</label>
-    <input type="text" id="base" value="${esc(e.base || S.base_sugerida)}">
-    <p class="sub" style="margin:6px 0 0">${nativo
-      ? 'Ahí quedan las herramientas, la base de datos, los registros y el código (unos 3 GB). Mejor una ruta corta, sin espacios.'
-      : 'Ahí queda el código; Docker guarda la base en sus volúmenes.'}</p>
+    <input type="text" id="base" value="${esc(baseVal)}">
+    <p class="sub" style="margin:6px 0 0">${ayudaBase}</p>
   </div>
+  ${prod ? `<div class="tarjeta">
+    <h2>Dirección</h2>
+    <label for="dominio">Dominio (opcional)</label>
+    <input type="text" id="dominio" value="${esc(e.dominio || '')}" placeholder="flowless.tuempresa.com" autocomplete="off">
+    <p class="sub" style="margin:6px 0 0">Con dominio, Flowless queda con <b>HTTPS</b> (certificado gratuito de Let's Encrypt, se renueva solo).
+    Antes de instalar, el dominio tiene que apuntar a este servidor y los puertos 80 y 443 estar abiertos.
+    Sin dominio queda en <b>http://</b> con la dirección IP del servidor.</p>
+    <label for="correoTls">Correo para avisos del certificado</label>
+    <input type="text" id="correoTls" value="${esc(e.correo_tls || e.admin_correo || '')}" autocomplete="off">
+  </div>` : ''}
+  ${aviso}
   <div class="tarjeta">
     <h2>Código</h2>
     ${cod.disponible
@@ -183,6 +213,7 @@ async function elegirPerfil() {
   const cuerpo = { perfil: elegido, base: $('#base').value, opciones: {} }
   if ($('#repo')) { cuerpo.repo = $('#repo').value; cuerpo.rama = $('#rama').value; cuerpo.repoToken = $('#repoToken').value }
   if ($('#opVite')) cuerpo.opciones = { vite: $('#opVite').checked, arranque: $('#opArranque').checked, acceso: $('#opAcceso').checked }
+  if ($('#dominio')) { cuerpo.dominio = $('#dominio').value; cuerpo.correoTls = $('#correoTls').value }
   try {
     await api('/api/perfil', cuerpo)
     await cargar('instalar')
@@ -203,7 +234,7 @@ function vInstalar() {
   return `
   <h1>Instalar</h1>
   <p class="sub">${esc(S.estado.base)} · ${esc((S.perfiles.find((x) => x.perfil.clave === S.estado.perfil) || {}).perfil?.nombre || '')}.
-  La primera vez descarga unos 600 MB y tarda entre 10 y 30 minutos. Puedes cerrar la ventana: sigue sola y, si se corta, retoma donde iba.</p>
+  La primera vez descarga unos 600 MB y tarda entre 10 y 30 minutos. Si se corta, al volver retoma donde iba (no cierres el programa mientras instala).</p>
   <div class="tarjeta"><ul class="lista-pasos">${lista}</ul>${pct}</div>
   ${t.estado === 'fallo' ? `<div class="malo"><b>No se pudo terminar:</b> ${esc(t.error)}</div>` : ''}
   ${malo()}
@@ -265,12 +296,14 @@ function seguir(id) {
 function vListo() {
   const e = S.estado
   const svc = S.servicios || []
+  const prod = (e.perfil || '').startsWith('prod-')
+  const porServicio = S.por_servicio !== false
   const filas = svc.map((s) => `
     <div class="servicio">
       <span class="punto ${esc(s.estado)}"></span>
       <div><b>${esc(s.nombre)}</b><small>${estadoTexto(s)}${s.error ? ' · ' + esc(s.error) : ''}</small></div>
       <div class="fila">
-        ${s.estado === 'detenido'
+        ${!porServicio ? '' : s.estado === 'detenido'
           ? `<button class="btn peq" data-svc="${esc(s.clave)}" data-acc="iniciar">Iniciar</button>`
           : `<button class="btn sec peq" data-svc="${esc(s.clave)}" data-acc="reiniciar">Reiniciar</button><button class="btn sec peq" data-svc="${esc(s.clave)}" data-acc="detener">Detener</button>`}
         <button class="btn sec peq" data-log="${esc(s.clave)}">Registro</button>
@@ -278,7 +311,7 @@ function vListo() {
     </div>`).join('')
   return `
   <h1>Flowless está listo</h1>
-  <p class="sub">Entra con <b>${esc(e.admin_correo)}</b> y la contraseña que te dieron.</p>
+  <p class="sub">Entra con <b>${esc(e.admin_correo)}</b> y la contraseña que te dieron.${prod ? ' Configura el correo de salida en Configuración → Correo: de fábrica los correos solo se anotan en el registro.' : ''}</p>
   <div class="tarjeta fila entre">
     <div class="dato"><small>Dirección</small><b class="grande">${esc(e.url)}</b></div>
     <div class="fila">
@@ -291,7 +324,8 @@ function vListo() {
       <button class="btn sec peq" data-svc="todos" data-acc="reiniciar">Reiniciar todo</button>
       <button class="btn sec peq" data-svc="todos" data-acc="detener">Detener todo</button>
       <button class="btn peq" data-svc="todos" data-acc="iniciar">Iniciar todo</button></div></div>${filas}
-      <label class="linea" style="margin-top:12px"><input type="checkbox" id="arranque" ${S.arranque ? 'checked' : ''}> Arrancar al entrar a ${S.sistema === 'windows' ? 'Windows' : 'la sesión'}</label>
+      ${prod ? `<p class="sub" style="margin:12px 0 0">Arranca solo al encender el servidor${e.perfil === 'prod-linux' ? ' (systemd)' : ' (tarea «Flowless»)'}.${!S.admin ? ' Para iniciar o detener, abre este programa como administrador.' : ''}</p>`
+        : `<label class="linea" style="margin-top:12px"><input type="checkbox" id="arranque" ${S.arranque ? 'checked' : ''}> Arrancar al entrar a ${S.sistema === 'windows' ? 'Windows' : 'la sesión'}</label>`}
     </div>` : `<div class="tarjeta"><h2>Contenedores</h2><div class="fila">
       <button class="btn peq" data-svc="todos" data-acc="iniciar">Iniciar</button>
       <button class="btn sec peq" data-svc="todos" data-acc="reiniciar">Reiniciar</button>
@@ -310,7 +344,7 @@ function vListo() {
   <div id="log"></div>
   ${malo()}
   <div class="acciones"><button class="btn sec" id="olvidar">Instalar otra vez desde cero</button>
-    <button class="btn sec" id="salir">${svc.length ? 'Cerrar y detener Flowless' : 'Cerrar'}</button></div>`
+    <button class="btn sec" id="salir">${svc.length && !prod ? 'Cerrar y detener Flowless' : 'Cerrar'}</button></div>`
 }
 
 function estadoTexto(s) {
@@ -354,8 +388,16 @@ function enlazar() {
     if (!confirmar('Esto detiene Flowless y olvida la instalación (la carpeta y la base NO se borran). ¿Seguir?')) return
     await api('/api/olvidar', {}); tarea = null; await cargar('token')
   })
+  on('elevar', async () => {
+    try {
+      const r = await api('/api/elevar', {})
+      if (r.ya) { await cargar('perfil'); return }
+      $('#vista').innerHTML = '<h1>Abriendo como administrador…</h1><p class="sub">Acepta el aviso de Windows. Esta ventana se puede cerrar: la nueva sigue donde ibas.</p>'
+    } catch (e) { error = e.message; pintar() }
+  })
   on('salir', async () => {
-    await api('/api/salir', { detener: true })
+    const prod = (S.estado.perfil || '').startsWith('prod-')
+    await api('/api/salir', { detener: !prod })
     $('#vista').innerHTML = '<h1>Hasta luego</h1><p class="sub">Puedes cerrar esta ventana. Para volver, abre «Flowless Dev» o Flowless Install.</p>'
   })
   const tok = $('#tok'); if (tok) tok.onkeydown = (ev) => { if (ev.key === 'Enter') canjear() }

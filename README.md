@@ -2,7 +2,24 @@
 
 Instala **Flowless** paso a paso en Windows, macOS o Linux, sin saber de PHP, bases de datos ni servidores web.
 
-**[Descargar la última versión →](../../releases/latest)**
+## Descargar
+
+| Sistema | Archivo |
+|---|---|
+| **Windows** (10, 11, Server 2016 o más nuevo) | [flowless-install-windows-amd64.exe](https://github.com/arodriguez810/flowless-install/releases/latest/download/flowless-install-windows-amd64.exe) |
+| Windows en ARM | [flowless-install-windows-arm64.exe](https://github.com/arodriguez810/flowless-install/releases/latest/download/flowless-install-windows-arm64.exe) |
+| macOS (Apple Silicon) | [flowless-install-macos-arm64](https://github.com/arodriguez810/flowless-install/releases/latest/download/flowless-install-macos-arm64) |
+| macOS (Intel) | [flowless-install-macos-intel](https://github.com/arodriguez810/flowless-install/releases/latest/download/flowless-install-macos-intel) |
+| Linux (x64) | [flowless-install-linux-amd64](https://github.com/arodriguez810/flowless-install/releases/latest/download/flowless-install-linux-amd64) |
+| Linux (ARM) | [flowless-install-linux-arm64](https://github.com/arodriguez810/flowless-install/releases/latest/download/flowless-install-linux-arm64) |
+
+Todas las versiones y sus huellas (`SHA256SUMS.txt`): [Releases](../../releases).
+
+> **Windows avisa la primera vez** («Windows protegió su PC») porque el programa todavía no está firmado:
+> pulsa **Más información → Ejecutar de todas formas**.
+>
+> **macOS y Linux:** dale permiso de ejecución antes de abrirlo: `chmod +x flowless-install-*`.
+> En macOS, si dice que no se puede abrir: clic derecho → **Abrir**.
 
 ## Qué hace falta
 
@@ -17,8 +34,8 @@ Sin token no se puede instalar: el código de Flowless no está en este reposito
 |---|---|---|
 | PC de desarrollo | Windows 10/11 | **Todo nativo**: PHP 8.3, PostgreSQL 16, Node 22, Caddy, Mailpit, Git y Composer en una carpeta (`C:\Flowless`). Sin WSL, sin Docker, sin servicios de Windows. Solo pide permiso de administrador para el runtime de Visual C++ si falta. |
 | PC de desarrollo | Linux o macOS | Con Docker, los contenedores de siempre del equipo. |
-| Servidor de producción | Windows Server | Próxima versión. |
-| Servidor de producción | Linux | Próxima versión. |
+| Servidor de producción | Windows Server 2016+ | La misma pila nativa (sin herramientas de desarrollo), PostgreSQL como **servicio de Windows** y un servidor web con **HTTPS automático** (Let's Encrypt) si le das un dominio. Arranca solo al encender el servidor (tarea «Flowless» como SYSTEM). Se abre **como administrador**. |
+| Servidor de producción | Ubuntu 22.04/24.04 o Debian 12 | nginx, PHP 8.3 (FPM), PostgreSQL 16 y Redis del sistema; un usuario `flowless`; la cola y las tareas como servicios de **systemd**; HTTPS con **certbot** si le das un dominio. Se abre con **sudo**. |
 
 ## Cómo se usa
 
@@ -29,6 +46,18 @@ Sin token no se puede instalar: el código de Flowless no está en este reposito
 5. Pulsa **Instalar**. La primera vez descarga unos 600 MB y tarda entre 10 y 30 minutos; si se corta, al volver retoma donde iba.
 
 Al terminar, el mismo programa es el **panel de Flowless Dev**: abrir Flowless, los correos de prueba, iniciar o detener cada servicio, ver su registro y correr el mantenimiento (migraciones, dependencias, compilar la interfaz). En Windows arranca solo con la sesión (se puede apagar) y deja un acceso «Flowless Dev» en el escritorio.
+
+## En un servidor Linux sin pantalla
+
+```bash
+curl -LO https://github.com/arodriguez810/flowless-install/releases/latest/download/flowless-install-linux-amd64
+chmod +x flowless-install-linux-amd64
+sudo ./flowless-install-linux-amd64 --consola
+```
+
+El programa imprime una dirección `http://127.0.0.1:…` y la línea `ssh -L …` para abrirla desde **tu** computadora
+(la interfaz nunca escucha fuera del servidor). Con dominio: antes de instalar, el dominio tiene que apuntar al
+servidor y los puertos 80 y 443 estar abiertos.
 
 ## Seguridad
 

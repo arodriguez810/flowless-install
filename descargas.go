@@ -1,7 +1,9 @@
 package main
 
 import (
+	"archive/tar"
 	"archive/zip"
+	"compress/gzip"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -173,6 +175,81 @@ func Descomprimir(zipPath, destino, raiz string) error {
 		}
 	}
 	return nil
+}
+
+// DescomprimirTarGz: lo mismo que Descomprimir para un .tar.gz (Node en Linux),
+// con la misma protección contra rutas que se salen de la carpeta. Conserva los
+// enlaces simbólicos que apuntan DENTRO (npm, npx, corepack) y el bit de ejecución.
+func DescomprimirTarGz(archivo, destino, raiz string) error {
+	f, err := os.Open(archivo)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	gz, err := gzip.NewReader(f)
+	if err != nil {
+		return fmt.Errorf("el archivo %s no es un .tar.gz válido: %w", filepath.Base(archivo), err)
+	}
+	defer gz.Close()
+	destAbs, _ := filepath.Abs(destino)
+	dentro := func(r string) bool { return r == destAbs || strings.HasPrefix(r, destAbs+string(os.PathSeparator)) }
+	raiz = strings.Trim(raiz, "/")
+	tr := tar.NewReader(gz)
+	for {
+		h, err := tr.Next()
+		if err == io.EOF {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("%s: %w", filepath.Base(archivo), err)
+		}
+		nombre := strings.TrimPrefix(h.Name, "./")
+		if raiz != "" {
+			if !strings.HasPrefix(nombre, raiz+"/") {
+				continue
+			}
+			nombre = strings.TrimPrefix(nombre, raiz+"/")
+		}
+		if nombre == "" {
+			continue
+		}
+		ruta := filepath.Join(destAbs, filepath.FromSlash(nombre))
+		if !dentro(ruta) {
+			return fmt.Errorf("el archivo trae una ruta fuera de su carpeta (%s): no se usa", h.Name)
+		}
+		switch h.Typeflag {
+		case tar.TypeDir:
+			if err := os.MkdirAll(ruta, 0o755); err != nil {
+				return err
+			}
+		case tar.TypeSymlink:
+			if filepath.IsAbs(h.Linkname) || !dentro(filepath.Join(filepath.Dir(ruta), h.Linkname)) {
+				return fmt.Errorf("el archivo trae un enlace fuera de su carpeta (%s): no se usa", h.Name)
+			}
+			if err := os.MkdirAll(filepath.Dir(ruta), 0o755); err != nil {
+				return err
+			}
+			_ = os.Remove(ruta)
+			if err := os.Symlink(h.Linkname, ruta); err != nil {
+				return err
+			}
+		case tar.TypeReg:
+			if err := os.MkdirAll(filepath.Dir(ruta), 0o755); err != nil {
+				return err
+			}
+			out, err := os.OpenFile(ruta, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, os.FileMode(h.Mode).Perm()|0o200)
+			if err != nil {
+				return err
+			}
+			if _, err := io.Copy(out, tr); err != nil {
+				out.Close()
+				return err
+			}
+			if err := out.Close(); err != nil {
+				return err
+			}
+		}
+	}
 }
 
 func extraer(f *zip.File, ruta string) error {

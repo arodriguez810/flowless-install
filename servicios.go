@@ -293,11 +293,13 @@ func esperarPuerto(p int, max time.Duration) bool {
 	return false
 }
 
-// ── Los servicios de la PC de desarrollo Windows ────────────────────────────
+// ── Los servicios de Windows nativo (PC de desarrollo y servidor) ───────────
 
 const poolPHP = 4
 
-func serviciosDev(p *Pila, d Datos) []DefServicio {
+// serviciosNativos: en desarrollo, la base con pg_ctl, Mailpit y Vite; en un
+// servidor (p.Prod), la base es un servicio de Windows y no hay Mailpit ni Vite.
+func serviciosNativos(p *Pila, d Datos) []DefServicio {
 	env := append(os.Environ(), p.Entorno()...)
 	inst := p.Instancia()
 	datosPG := p.Ruta("datos", "postgres")
@@ -315,23 +317,38 @@ func serviciosDev(p *Pila, d Datos) []DefServicio {
 		return c
 	}
 
-	defs := []DefServicio{{
-		Clave: "postgres", Nombre: "Base de datos (PostgreSQL)", Puerto: d.PuertoDB, Externo: true,
-		Comando: func() (*exec.Cmd, error) {
-			// pg_ctl (y no postgres.exe a secas): en Windows es quien le quita los
-			// permisos de administrador al proceso, que PostgreSQL rechaza.
-			// Un postmaster.pid de un apagón impide arrancar; solo se quita si de
-			// verdad no hay una base escuchando (pg_ctl deja la base separada de
-			// este programa: puede seguir viva de una sesión anterior).
-			if !puertoAbierto(d.PuertoDB) {
-				_ = os.Remove(filepath.Join(datosPG, "postmaster.pid"))
-			}
-			return pgCtl("start", "-w", "-t", "60", "-D", datosPG, "-l", p.Ruta("logs", "postgres-servidor.log"),
-				"-o", fmt.Sprintf("-p %d -c listen_addresses=127.0.0.1", d.PuertoDB)), nil
-		},
-		Vivo:  func() bool { return puertoAbierto(d.PuertoDB) },
-		Parar: func() { _ = pgCtl("stop", "-m", "fast", "-w", "-D", datosPG).Run() },
-	}}
+	var defs []DefServicio
+	if p.Prod {
+		sc := func(accion string) *exec.Cmd {
+			c := exec.Command("sc.exe", accion, servicioPGWin)
+			sinVentana(c)
+			return c
+		}
+		defs = append(defs, DefServicio{
+			Clave: "postgres", Nombre: "Base de datos (servicio " + servicioPGWin + ")", Puerto: d.PuertoDB, Externo: true,
+			Comando: func() (*exec.Cmd, error) { return sc("start"), nil },
+			Vivo:    func() bool { return puertoAbierto(d.PuertoDB) },
+			Parar:   func() {}, // la base es del sistema: detener Flowless no la apaga
+		})
+	} else {
+		defs = append(defs, DefServicio{
+			Clave: "postgres", Nombre: "Base de datos (PostgreSQL)", Puerto: d.PuertoDB, Externo: true,
+			Comando: func() (*exec.Cmd, error) {
+				// pg_ctl (y no postgres.exe a secas): en Windows es quien le quita los
+				// permisos de administrador al proceso, que PostgreSQL rechaza.
+				// Un postmaster.pid de un apagón impide arrancar; solo se quita si de
+				// verdad no hay una base escuchando (pg_ctl deja la base separada de
+				// este programa: puede seguir viva de una sesión anterior).
+				if !puertoAbierto(d.PuertoDB) {
+					_ = os.Remove(filepath.Join(datosPG, "postmaster.pid"))
+				}
+				return pgCtl("start", "-w", "-t", "60", "-D", datosPG, "-l", p.Ruta("logs", "postgres-servidor.log"),
+					"-o", fmt.Sprintf("-p %d -c listen_addresses=127.0.0.1", d.PuertoDB)), nil
+			},
+			Vivo:  func() bool { return puertoAbierto(d.PuertoDB) },
+			Parar: func() { _ = pgCtl("stop", "-m", "fast", "-w", "-D", datosPG).Run() },
+		})
+	}
 	for i := 1; i <= poolPHP; i++ {
 		puerto := 9100 + i
 		defs = append(defs, DefServicio{
@@ -339,15 +356,23 @@ func serviciosDev(p *Pila, d Datos) []DefServicio {
 			Comando: cmdEn(inst, []string{"PHP_FCGI_MAX_REQUESTS=1000"}, filepath.Join(p.Dir("php"), "php-cgi.exe"), "-b", fmt.Sprintf("127.0.0.1:%d", puerto)),
 		})
 	}
+	// Caddy guarda sus certificados en su carpeta de datos: la de la instancia
+	// (como SYSTEM, la del perfil de usuario no sirve).
+	caddyEnv := []string{"XDG_DATA_HOME=" + p.Ruta("datos", "caddy"), "XDG_CONFIG_HOME=" + p.Ruta("datos", "caddy")}
 	defs = append(defs,
 		DefServicio{Clave: "web", Nombre: "Servidor web (Caddy)", Puerto: d.PuertoWeb,
-			Comando: cmdEn(p.Ruta("config"), nil, p.Exe("caddy"), "run", "--config", p.Ruta("config", "Caddyfile"), "--adapter", "caddyfile")},
-		DefServicio{Clave: "correo", Nombre: "Correos de prueba (Mailpit)", Puerto: 8025, Opcional: true,
-			Comando: cmdEn(p.Ruta("datos"), nil, p.Exe("mailpit"), "--listen", "127.0.0.1:8025", "--smtp", "127.0.0.1:1025", "--database", p.Ruta("datos", "mailpit.db"))},
+			Comando: cmdEn(p.Ruta("config"), caddyEnv, p.Exe("caddy"), "run", "--config", p.Ruta("config", "Caddyfile"), "--adapter", "caddyfile")},
 		DefServicio{Clave: "cola", Nombre: "Cola de trabajos",
 			Comando: cmdEn(inst, nil, p.Exe("php"), "artisan", "queue:work", "--sleep=2", "--tries=1", "--timeout=900", "--max-time=3600")},
 		DefServicio{Clave: "programador", Nombre: "Tareas programadas",
 			Comando: cmdEn(inst, nil, p.Exe("php"), "artisan", "schedule:work")},
+	)
+	if p.Prod {
+		return defs
+	}
+	defs = append(defs,
+		DefServicio{Clave: "correo", Nombre: "Correos de prueba (Mailpit)", Puerto: 8025, Opcional: true,
+			Comando: cmdEn(p.Ruta("datos"), nil, p.Exe("mailpit"), "--listen", "127.0.0.1:8025", "--smtp", "127.0.0.1:1025", "--database", p.Ruta("datos", "mailpit.db"))},
 		DefServicio{Clave: "vite", Nombre: "Servidor de desarrollo (Vite)", Puerto: 5173, Opcional: true,
 			Comando: cmdEn(inst, nil, p.Exe("node"), filepath.Join(inst, "node_modules", "vite", "bin", "vite.js")),
 			// Si Vite muere a la fuerza deja public/hot y la app apunta a un servidor

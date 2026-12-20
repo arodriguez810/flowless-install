@@ -169,3 +169,50 @@ func tieneArranque() bool {
 	_, err := os.Stat(filepath.Join(carpetaInicio(), "Flowless Dev.lnk"))
 	return err == nil
 }
+
+// ── Hijos atados al proceso (modo servicio de producción) ───────────────────
+
+// trabajo: el «job object» al que pertenece este proceso y sus hijos. Con
+// KILL_ON_JOB_CLOSE, si la tarea «Flowless» se detiene (o este programa muere),
+// Windows cierra también PHP, Caddy, la cola y las tareas: nada queda huérfano
+// ocupando los puertos. BREAKAWAY_OK deja salir a quien lo pida (pg_ctl).
+var trabajo uintptr
+
+type limitesBasicos struct {
+	PerProcessUserTimeLimit int64
+	PerJobUserTimeLimit     int64
+	LimitFlags              uint32
+	MinimumWorkingSetSize   uintptr
+	MaximumWorkingSetSize   uintptr
+	ActiveProcessLimit      uint32
+	Affinity                uintptr
+	PriorityClass           uint32
+	SchedulingClass         uint32
+}
+
+type limitesExtendidos struct {
+	Basicos               limitesBasicos
+	IoInfo                [6]uint64
+	ProcessMemoryLimit    uintptr
+	JobMemoryLimit        uintptr
+	PeakProcessMemoryUsed uintptr
+	PeakJobMemoryUsed     uintptr
+}
+
+func matarHijosAlSalir() {
+	k := syscall.NewLazyDLL("kernel32.dll")
+	h, _, _ := k.NewProc("CreateJobObjectW").Call(0, 0)
+	if h == 0 {
+		return
+	}
+	info := limitesExtendidos{}
+	info.Basicos.LimitFlags = 0x2000 | 0x800 // KILL_ON_JOB_CLOSE | BREAKAWAY_OK
+	r, _, _ := k.NewProc("SetInformationJobObject").Call(h, 9, uintptr(unsafe.Pointer(&info)), unsafe.Sizeof(info))
+	if r == 0 {
+		return
+	}
+	yo, _, _ := k.NewProc("GetCurrentProcess").Call()
+	if r, _, _ := k.NewProc("AssignProcessToJobObject").Call(h, yo); r != 0 {
+		trabajo = h
+	}
+}

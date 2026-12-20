@@ -33,6 +33,22 @@ type Pieza struct {
 	Raiz    string   `json:"raiz"`
 	Exe     string   `json:"exe"`
 	Archivo string   `json:"archivo"` // si no es un .zip: se copia con este nombre
+	// Sistemas: windows | linux-amd64 | linux-arm64 (vacío = todos).
+	Sistemas []string `json:"sistemas"`
+	SoloDev  bool     `json:"solo_dev"` // no va en un servidor de producción
+}
+
+// deAqui: la pieza es para este sistema (y esta arquitectura).
+func (x Pieza) deAqui(goos, goarch string) bool {
+	if len(x.Sistemas) == 0 {
+		return true
+	}
+	for _, s := range x.Sistemas {
+		if s == goos || s == goos+"-"+goarch {
+			return true
+		}
+	}
+	return false
 }
 
 type Manifiesto struct {
@@ -62,10 +78,33 @@ func leerManifiesto(b []byte) (*Manifiesto, error) {
 type Pila struct {
 	Base string
 	M    *Manifiesto
+	// Prod: servidor de producción (sin Mailpit; PHP sin mostrar errores y con OPcache firme).
+	Prod bool
+	// goos/goarch: los de este equipo (se cambian en las pruebas).
+	goos, goarch string
+}
+
+func (p *Pila) sistema() (string, string) {
+	if p.goos != "" {
+		return p.goos, p.goarch
+	}
+	return runtime.GOOS, runtime.GOARCH
+}
+
+// Piezas: las de este sistema y este tipo de instalación.
+func (p *Pila) Piezas() []Pieza {
+	goos, goarch := p.sistema()
+	var out []Pieza
+	for _, x := range p.M.Piezas {
+		if x.deAqui(goos, goarch) && !(p.Prod && x.SoloDev) {
+			out = append(out, x)
+		}
+	}
+	return out
 }
 
 func (p *Pila) pieza(clave string) Pieza {
-	for _, x := range p.M.Piezas {
+	for _, x := range p.Piezas() {
 		if x.Clave == clave {
 			return x
 		}
@@ -95,12 +134,13 @@ func (p *Pila) Herramientas(t *Tarea) error {
 			return fmt.Errorf("no pude crear %s: %w", p.Ruta(d), err)
 		}
 	}
-	if runtime.GOOS == "windows" {
+	windows := runtime.GOOS == "windows"
+	if windows {
 		if err := VCRedist(t, p.M.Vcredist.URL, p.Ruta("descargas")); err != nil {
 			return err
 		}
 	}
-	for _, x := range p.M.Piezas {
+	for _, x := range p.Piezas() {
 		if _, err := os.Stat(p.Exe(x.Clave)); err == nil {
 			t.Linea("✓ %s %s (ya está)", x.Nombre, x.Version)
 			continue
@@ -108,7 +148,11 @@ func (p *Pila) Herramientas(t *Tarea) error {
 		t.Fase(fmt.Sprintf("Descargando %s %s", x.Nombre, x.Version))
 		nombre := x.Archivo
 		if nombre == "" {
-			nombre = fmt.Sprintf("%s-%s.zip", x.Clave, x.Version)
+			ext := ".zip"
+			if strings.HasSuffix(x.URLs[0], ".tar.gz") {
+				ext = ".tar.gz"
+			}
+			nombre = fmt.Sprintf("%s-%s%s", x.Clave, x.Version, ext)
 		}
 		archivo := p.Ruta("descargas", nombre)
 		if err := Descargar(t, x.URLs, archivo, x.Sha256, nil); err != nil {
@@ -125,7 +169,11 @@ func (p *Pila) Herramientas(t *Tarea) error {
 			}
 		} else {
 			t.Linea("Descomprimiendo %s…", x.Nombre)
-			if err := Descomprimir(archivo, dir+".parte", x.Raiz); err != nil {
+			descomprimir := Descomprimir
+			if strings.HasSuffix(archivo, ".tar.gz") {
+				descomprimir = DescomprimirTarGz
+			}
+			if err := descomprimir(archivo, dir+".parte", x.Raiz); err != nil {
 				return fmt.Errorf("%s: %w", x.Nombre, err)
 			}
 		}
@@ -138,6 +186,11 @@ func (p *Pila) Herramientas(t *Tarea) error {
 			return fmt.Errorf("%s se descomprimió pero no encuentro %s", x.Nombre, x.Exe)
 		}
 		t.Linea("✓ %s %s", x.Nombre, x.Version)
+	}
+	if !windows {
+		// En Linux PHP, PostgreSQL y el servidor web vienen del gestor de paquetes,
+		// con los certificados del sistema: aquí solo se traen Node y Composer.
+		return nil
 	}
 	if err := p.Certificados(t); err != nil {
 		return err
@@ -191,6 +244,12 @@ func (p *Pila) PHPIni() error {
 		b.WriteString("zend_extension=opcache\n")
 	}
 	cert := p.Ruta("config", "cacert.pem")
+	// En producción OPcache revisa los archivos cada 60 s (un despliegue reinicia
+	// los procesos de PHP de todos modos); en desarrollo, en cada petición.
+	revalidar := 0
+	if p.Prod {
+		revalidar = 60
+	}
 	fmt.Fprintf(&b, `memory_limit = 1024M
 max_execution_time = 300
 upload_max_filesize = 256M
@@ -209,8 +268,9 @@ opcache.enable_cli = 0
 opcache.memory_consumption = 256
 opcache.max_accelerated_files = 40000
 opcache.validate_timestamps = 1
-opcache.revalidate_freq = 0
-`, p.Ruta("logs", "php.log"), cert, cert)
+opcache.revalidate_freq = %d
+expose_php = Off
+`, p.Ruta("logs", "php.log"), cert, cert, revalidar)
 	return os.WriteFile(p.Ruta("config", "php.ini"), []byte(b.String()), 0o644)
 }
 
@@ -230,6 +290,10 @@ func (p *Pila) Entorno() []string {
 		filepath.Join(p.Dir("git"), "cmd"),
 		filepath.Join(p.Dir("postgres"), "bin"),
 	}
+	if goos, _ := p.sistema(); goos != "windows" {
+		// Linux: PHP, git y PostgreSQL son del sistema; de la pila solo Node.
+		rutas = []string{filepath.Join(p.Dir("node"), "bin")}
+	}
 	env := []string{
 		"PATH=" + strings.Join(rutas, sep) + sep + os.Getenv("PATH"),
 		"PHPRC=" + p.Ruta("config"),
@@ -242,19 +306,35 @@ func (p *Pila) Entorno() []string {
 }
 
 // Comando de la pila: nombre absoluto para no depender del PATH del sistema.
-func (p *Pila) PHP(args ...string) (string, []string) { return p.Exe("php"), args }
+func (p *Pila) PHP(args ...string) (string, []string) { return p.php(), args }
+
+// php: el de la pila en Windows; en Linux el del sistema (php8.3 de los paquetes).
+func (p *Pila) php() string {
+	if goos, _ := p.sistema(); goos == "windows" {
+		return p.Exe("php")
+	}
+	for _, c := range []string{"/usr/bin/php8.3", "/usr/bin/php"} {
+		if _, err := os.Stat(c); err == nil {
+			return c
+		}
+	}
+	return "php"
+}
 
 func (p *Pila) Artisan(args ...string) (string, []string) {
-	return p.Exe("php"), append([]string{"artisan"}, args...)
+	return p.php(), append([]string{"artisan"}, args...)
 }
 
 func (p *Pila) Composer(args ...string) (string, []string) {
-	return p.Exe("php"), append([]string{p.Exe("composer")}, args...)
+	return p.php(), append([]string{p.Exe("composer")}, args...)
 }
 
 // npmCli: node + npm-cli.js (evita el npm.cmd, que necesita cmd.exe).
 func (p *Pila) npmCli(args ...string) (string, []string) {
 	cli := filepath.Join(p.Dir("node"), "node_modules", "npm", "bin", "npm-cli.js")
+	if goos, _ := p.sistema(); goos != "windows" {
+		cli = filepath.Join(p.Dir("node"), "lib", "node_modules", "npm", "bin", "npm-cli.js")
+	}
 	return p.Exe("node"), append([]string{cli}, args...)
 }
 

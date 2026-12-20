@@ -10,9 +10,8 @@ import (
 	"time"
 )
 
-// Perfil es QUÉ se instala: los cuatro de la spec §5. Los de producción llegan
-// en la fase 5/7; mientras tanto se listan (para que se vea a dónde va esto)
-// pero no se pueden elegir.
+// Perfil es QUÉ se instala: los cuatro de la spec §8.3 (dos de desarrollo, dos
+// de producción). «Disponible» permite listar uno que todavía no se puede elegir.
 type Perfil struct {
 	Clave       string   `json:"clave"`
 	Nombre      string   `json:"nombre"`
@@ -26,8 +25,8 @@ type Perfil struct {
 var Perfiles = []Perfil{
 	{"dev-windows", "PC de desarrollo · Windows", "Todo nativo de Windows: PHP, PostgreSQL, Node y un servidor web propios en una carpeta. Sin WSL, sin Docker.", []string{"windows"}, "dev", true, ""},
 	{"dev-docker", "PC de desarrollo · Linux o Mac", "Con Docker: los mismos contenedores que usa el equipo.", []string{"linux", "darwin"}, "dev", true, ""},
-	{"prod-windows", "Servidor de producción · Windows", "IIS, PHP, PostgreSQL y las tareas como servicios de Windows.", []string{"windows"}, "prod", false, "Llega en la próxima versión del instalador."},
-	{"prod-linux", "Servidor de producción · Linux", "nginx, PHP-FPM, PostgreSQL y systemd.", []string{"linux"}, "prod", false, "Llega en la próxima versión del instalador."},
+	{"prod-windows", "Servidor de producción · Windows", "Windows Server 2016 o más nuevo: PHP, PostgreSQL (servicio de Windows) y un servidor web con HTTPS automático; arranca solo al encender el servidor. Pide permisos de administrador.", []string{"windows"}, "prod", true, ""},
+	{"prod-linux", "Servidor de producción · Linux", "Ubuntu 22.04/24.04 o Debian 12: nginx, PHP 8.3, PostgreSQL 16, Redis y systemd; HTTPS con Let's Encrypt si tienes dominio. Pide root (sudo).", []string{"linux"}, "prod", true, ""},
 }
 
 func perfilPorClave(c string) (Perfil, bool) {
@@ -58,6 +57,13 @@ func PerfilesPara(perfilToken string) []map[string]any {
 }
 
 func baseSugerida() string {
+	return baseSugeridaPara("")
+}
+
+func baseSugeridaPara(perfil string) string {
+	if perfil == "prod-linux" {
+		return "/opt/flowless"
+	}
 	if runtime.GOOS == "windows" {
 		if d := os.Getenv("SystemDrive"); d != "" {
 			return d + `\Flowless`
@@ -90,49 +96,21 @@ func (a *App) pasosDe(perfil string) []pasoInst {
 	case "dev-windows":
 		p := a.pila()
 		inst := p.Instancia()
-		env := append(os.Environ(), p.Entorno()...)
-		art := func(timeout time.Duration, args ...string) func(t *Tarea) error {
-			return func(t *Tarea) error {
-				n, as := p.Artisan(args...)
-				return t.Correr(inst, env, nil, timeout, nil, n, as...)
-			}
-		}
-		return []pasoInst{
+		ps := []pasoInst{
 			{"pila", "Herramientas (PHP, PostgreSQL, Node, servidor web)", false, p.Herramientas},
 			{"codigo", "Código de Flowless", false, func(t *Tarea) error { return a.obtenerCodigo(t, inst) }},
 			{"base", "Base de datos", false, a.iniciarBase},
 			{"env", "Configuración (.env)", false, func(t *Tarea) error { return a.escribirEnv(t, inst, "nativo") }},
-			{"composer", "Dependencias de PHP (composer install)", false, func(t *Tarea) error {
-				n, as := p.Composer("install", "--no-interaction", "--prefer-dist", "--optimize-autoloader", "--no-progress")
-				return t.Correr(inst, env, nil, 40*time.Minute, nil, n, as...)
-			}},
-			{"npm", "Dependencias de la interfaz (npm)", false, func(t *Tarea) error {
-				verbo := "install"
-				if _, err := os.Stat(filepath.Join(inst, "package-lock.json")); err == nil {
-					verbo = "ci"
-				}
-				n, as := p.npmCli(verbo, "--no-audit", "--no-fund")
-				return t.Correr(inst, env, nil, 60*time.Minute, nil, n, as...)
-			}},
-			{"migrar", "Tablas de la base (migraciones)", false, art(40*time.Minute, "migrate", "--force")},
-			{"sembrar", "Datos iniciales (menús, permisos, módulos)", false, art(40*time.Minute, "db:seed", "--force")},
-			{"enlace", "Enlace de archivos públicos", true, art(2*time.Minute, "storage:link")},
-			{"compilar", "Interfaz compilada (sin servidor de desarrollo)", false, func(t *Tarea) error {
-				if a.Estado.Copia().Opciones["vite"] {
-					t.Linea("Se usa el servidor de desarrollo (Vite): no hace falta compilar ahora.")
-					return nil
-				}
-				n, as := p.npmCli("run", "build")
-				return t.Correr(inst, env, nil, 60*time.Minute, nil, n, as...)
-			}},
-			{"admin", "Administrador", false, func(t *Tarea) error {
-				n, as := p.Artisan("flowless:crear-admin", "--name="+a.Estado.Copia().AdminNombre, "--email="+a.Estado.Copia().AdminCorreo, "--hash-stdin")
-				h := a.Estado.Secretos().Hash
-				return t.Correr(inst, env, strings.NewReader(h+"\n"), 2*time.Minute, []string{h}, n, as...)
-			}},
+		}
+		ps = append(ps, a.pasosDeLaApp(false)...)
+		return append(ps, []pasoInst{
 			{"servicios", "Servicios (web, cola, tareas) y arranque con Windows", false, a.encenderServicios},
 			{"aviso", "Avisar al Flowless de origen", true, a.avisarOrigen},
-		}
+		}...)
+	case "prod-windows":
+		return a.pasosProdWindows()
+	case "prod-linux":
+		return a.pasosProdLinux()
 	case "dev-docker":
 		inst := a.Estado.Copia().Carpeta
 		var ps []pasoInst
@@ -209,7 +187,8 @@ func (a *App) Instalar(t *Tarea) error {
 }
 
 func (a *App) pila() *Pila {
-	return &Pila{Base: a.Estado.Copia().Base, M: a.Manifiesto}
+	d := a.Estado.Copia()
+	return &Pila{Base: d.Base, M: a.Manifiesto, Prod: esProd(d.Perfil)}
 }
 
 // obtenerCodigo: el .zip que el origen marcó «para instalar» o, si no hay, el repositorio.
@@ -248,7 +227,7 @@ func (a *App) obtenerCodigo(t *Tarea, destino string) error {
 	if d.Codigo.Repo == "" {
 		return fmt.Errorf("no hay código que instalar: pide en el Flowless de origen que marquen una exportación «para instalar», o indica un repositorio")
 	}
-	if d.Perfil == "dev-windows" {
+	if d.Perfil == "dev-windows" || d.Perfil == "prod-windows" {
 		p := a.pila()
 		gitExe = p.Exe("git")
 		envGit = func() []string { return append(os.Environ(), p.Entorno()...) }
@@ -256,8 +235,21 @@ func (a *App) obtenerCodigo(t *Tarea, destino string) error {
 	return Clonar(t, d.Codigo.Repo, d.Codigo.Rama, destino, a.repoToken)
 }
 
-// iniciarBase: initdb (la primera vez), arrancar PostgreSQL y crear la base.
+// iniciarBase (PC de desarrollo): initdb, arrancar PostgreSQL con el supervisor y crear la base.
 func (a *App) iniciarBase(t *Tarea) error {
+	if err := a.datosPostgres(t); err != nil {
+		return err
+	}
+	sup := a.supervisor()
+	_ = sup.Iniciar("postgres")
+	if !esperarPuerto(a.Estado.Copia().PuertoDB, 90*time.Second) {
+		return fmt.Errorf("PostgreSQL no arrancó (detalle en %s)", a.pila().Ruta("logs", "postgres-servidor.log"))
+	}
+	return a.crearBaseFlowless(t)
+}
+
+// datosPostgres: la carpeta de datos (initdb), con el superusuario «flowless» y su clave.
+func (a *App) datosPostgres(t *Tarea) error {
 	p := a.pila()
 	datos := p.Ruta("datos", "postgres")
 	sec := a.Estado.Secretos()
@@ -280,12 +272,15 @@ func (a *App) iniciarBase(t *Tarea) error {
 			return err
 		}
 	}
-	sup := a.supervisor()
-	_ = sup.Iniciar("postgres")
+	return nil
+}
+
+// crearBaseFlowless: la base «flowless» en el PostgreSQL de la pila, si falta.
+func (a *App) crearBaseFlowless(t *Tarea) error {
+	p := a.pila()
+	sec := a.Estado.Secretos()
 	d := a.Estado.Copia()
-	if !esperarPuerto(d.PuertoDB, 90*time.Second) {
-		return fmt.Errorf("PostgreSQL no arrancó (detalle en %s)", p.Ruta("logs", "postgres-servidor.log"))
-	}
+	env := append(os.Environ(), p.Entorno()...)
 	pgEnv := append(env, "PGPASSWORD="+sec.DBClave)
 	existe := t.Correr(p.Ruta("datos"), pgEnv, nil, 30*time.Second, nil, p.pgBin("psql"),
 		"-h", "127.0.0.1", "-p", fmt.Sprint(d.PuertoDB), "-U", "flowless", "-d", "flowless", "-tAc", "select 1")
@@ -386,15 +381,19 @@ func esperarBaseDocker(t *Tarea, dir string, timeout time.Duration) error {
 	return fmt.Errorf("PostgreSQL no respondió en %s", timeout)
 }
 
-// prepararPerfil fija carpeta y puertos la primera vez que se elige un perfil.
-func (a *App) prepararPerfil(perfil, base string) error {
+// prepararPerfil fija carpeta, puertos y dirección la primera vez que se elige un perfil.
+func (a *App) prepararPerfil(perfil, base, dominio, correoTLS string) error {
 	pf, ok := perfilPorClave(perfil)
 	if !ok || !pf.Disponible || !contiene(pf.Sistemas, runtime.GOOS) {
 		return fmt.Errorf("ese perfil no se puede instalar en este equipo")
 	}
+	dom, err := validarDominio(dominio)
+	if err != nil {
+		return err
+	}
 	base = strings.TrimSpace(base)
 	if base == "" {
-		base = baseSugerida()
+		base = baseSugeridaPara(perfil)
 	}
 	base, _ = filepath.Abs(base)
 	if strings.ContainsAny(base, "&%!^") {
@@ -409,13 +408,36 @@ func (a *App) prepararPerfil(perfil, base string) error {
 		}
 		s.Perfil, s.Base = perfil, base
 		s.Carpeta = filepath.Join(base, "instancia")
-		if s.PuertoWeb == 0 {
-			s.PuertoWeb = primerLibre(8080, 8099)
+		s.Dominio, s.CorreoTLS = dom, strings.TrimSpace(correoTLS)
+		if s.CorreoTLS == "" {
+			s.CorreoTLS = s.AdminCorreo
 		}
-		if s.PuertoDB == 0 {
-			s.PuertoDB = primerLibre(5432, 5450)
+		switch {
+		case perfil == "prod-linux":
+			s.PuertoWeb, s.PuertoDB = 80, 5432 // nginx y el PostgreSQL del sistema
+		case perfil == "prod-windows":
+			if s.PuertoWeb == 0 || (dom != "" && s.PuertoWeb != 80) {
+				s.PuertoWeb = 80
+				if dom == "" && !puertoLibre(80) {
+					s.PuertoWeb = primerLibre(8080, 8099)
+				}
+			}
+			if s.PuertoDB == 0 {
+				s.PuertoDB = primerLibre(5432, 5450)
+			}
+		default:
+			if s.PuertoWeb == 0 {
+				s.PuertoWeb = primerLibre(8080, 8099)
+			}
+			if s.PuertoDB == 0 {
+				s.PuertoDB = primerLibre(5432, 5450)
+			}
 		}
-		s.URL = (&url.URL{Scheme: "http", Host: fmt.Sprintf("localhost:%d", s.PuertoWeb)}).String()
+		if esProd(perfil) {
+			s.URL = urlProd(s.Datos)
+		} else {
+			s.URL = (&url.URL{Scheme: "http", Host: fmt.Sprintf("localhost:%d", s.PuertoWeb)}).String()
+		}
 		s.Paso = "instalar"
 	})
 	a.sup = nil // los servicios dependen de la carpeta y los puertos

@@ -32,6 +32,8 @@ type Datos struct {
 	PuertoWeb    int             `json:"puerto_web"`
 	PuertoDB     int             `json:"puerto_db"`
 	URL          string          `json:"url"`
+	Dominio      string          `json:"dominio"`    // producción: el nombre con que se entra (HTTPS automático)
+	CorreoTLS    string          `json:"correo_tls"` // producción: aviso de Let's Encrypt
 	Hechos       map[string]bool `json:"hechos"`
 	Opciones     map[string]bool `json:"opciones"`
 	Instalado    bool            `json:"instalado"`
