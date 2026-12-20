@@ -2,6 +2,12 @@
 
 Instala **Flowless** paso a paso en Windows, macOS o Linux, sin saber de PHP, bases de datos ni servidores web.
 
+### ⬇️ [Descargar para Windows — última versión](https://github.com/arodriguez810/flowless-install/releases/latest/download/flowless-install-windows-amd64.exe)
+
+Ese enlace siempre baja la versión más nueva. Y el programa **se actualiza solo**: cada vez que se abre revisa si hay
+una versión nueva, la baja (comprobando su huella) y se vuelve a abrir ya actualizado. La versión que tienes se ve
+debajo del nombre, arriba a la izquierda.
+
 ## Descargar
 
 | Sistema | Archivo |

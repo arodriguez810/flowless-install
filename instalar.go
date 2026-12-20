@@ -237,6 +237,9 @@ func esperarCodigo(t *Tarea, a *App, o *Origen, plazo, cada time.Duration) error
 		if d.Codigo.Disponible && len(d.Codigo.Sha256) >= 12 {
 			return nil
 		}
+		if d.Codigo.Error != "" && !d.Codigo.Preparando {
+			return fmt.Errorf("%s no pudo preparar el código (%s). Avisa a quien te dio el token y vuelve a intentarlo", d.OrigenNombre, d.Codigo.Error)
+		}
 		if !avisado {
 			t.Linea("%s está preparando el código para descargar (se hace una vez): espero a que esté listo…", d.OrigenNombre)
 			avisado = true

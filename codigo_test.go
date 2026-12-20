@@ -53,4 +53,18 @@ func TestEsperaElCodigoQueArmaElOrigen(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "no terminó de preparar el código") {
 		t.Fatalf("esperaba el aviso del plazo, vino %v", err)
 	}
+
+	// Si el origen no pudo armarlo, no se espera en vano: se dice por qué.
+	srv2 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"codigo":{"disponible":false,"preparando":false,"error":"git no está instalado"}}`))
+	}))
+	defer srv2.Close()
+	o2, _ := NuevoOrigen(srv2.URL)
+	o2.Sesion = "fis_1"
+	a.Estado.Codigo = CodigoInfo{Preparando: true}
+	err = esperarCodigo(tarea, a, o2, 5*time.Second, 10*time.Millisecond)
+	if err == nil || !strings.Contains(err.Error(), "git no está instalado") {
+		t.Fatalf("esperaba el motivo del origen, vino %v", err)
+	}
 }

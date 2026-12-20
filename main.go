@@ -111,6 +111,11 @@ func main() {
 		return
 	}
 
+	// Siempre la última versión: si hay una más nueva, se instala y se abre esa.
+	if Actualizarse(os.Args[1:]) {
+		return
+	}
+
 	m, err := leerManifiesto(manifiestoJSON)
 	if err != nil {
 		log.Fatalf("manifiesto.json inválido: %v", err)

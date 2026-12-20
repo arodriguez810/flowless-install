@@ -52,6 +52,8 @@ type CodigoInfo struct {
 	// Preparando: el origen todavía arma el código de su instancia (git archive, una vez
 	// por commit). El paso «Código» espera a que esté; quien instala no indica nada.
 	Preparando bool `json:"preparando"`
+	// Error: el origen intentó armarlo y no pudo (su motivo): esperar no lo arregla.
+	Error string `json:"error,omitempty"`
 }
 
 type Secretos struct {

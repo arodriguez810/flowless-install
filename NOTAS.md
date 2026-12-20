@@ -1,5 +1,7 @@
 ## Novedades de la 0.2
 
+- **Se actualiza solo**: al abrirse revisa si hay una versión más nueva, la baja comprobando su huella y se vuelve a abrir ya actualizado (desde la 0.2.3; quien tenga una anterior la baja una última vez).
+- **Si el Flowless de origen no pudo preparar el código**, se dice por qué en vez de esperar 15 minutos.
 - **Nada que escribir sobre el código**: siempre se descarga del Flowless que dio el token (si allá no hay una instancia marcada «para instalar», se instala el código de esa instancia, que se prepara solo). Ya no se pide repositorio, rama ni token de git.
 - **Sin ventanas negras**: ningún paso abre una ventana de comandos en Windows mientras se instala.
 - **Servidores de producción**: Windows Server (ábrelo como administrador) y Linux (Ubuntu 22.04/24.04, Debian 12/13, con `sudo`). Flowless queda como servicio, arranca solo con el servidor y, con un dominio, sale con HTTPS.
