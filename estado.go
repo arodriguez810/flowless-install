@@ -34,6 +34,8 @@ type Datos struct {
 	URL          string          `json:"url"`
 	Dominio      string          `json:"dominio"`    // producción: el nombre con que se entra (HTTPS automático)
 	CorreoTLS    string          `json:"correo_tls"` // producción: aviso de Let's Encrypt
+	CICDRepo     string          `json:"cicd_repo"`  // dueño/nombre del repositorio que despliega aquí
+	CICDRama     string          `json:"cicd_rama"`
 	Hechos       map[string]bool `json:"hechos"`
 	Opciones     map[string]bool `json:"opciones"`
 	Instalado    bool            `json:"instalado"`

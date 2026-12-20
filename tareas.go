@@ -24,6 +24,8 @@ type Tarea struct {
 	Error  string   `json:"error"`
 	Inicio string   `json:"inicio"`
 	Fin    string   `json:"fin"`
+	// Eco: además del registro, cada línea se escribe aquí (el despliegue, en la consola del job).
+	Eco io.Writer `json:"-"`
 }
 
 type Tareas struct {
@@ -63,7 +65,11 @@ func (ts *Tareas) Buscar(id string) *Tarea {
 func (t *Tarea) Linea(format string, a ...any) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	t.Lineas = append(t.Lineas, fmt.Sprintf(format, a...))
+	linea := fmt.Sprintf(format, a...)
+	t.Lineas = append(t.Lineas, linea)
+	if t.Eco != nil {
+		fmt.Fprintln(t.Eco, linea)
+	}
 	if len(t.Lineas) > 4000 {
 		t.Lineas = t.Lineas[len(t.Lineas)-3000:]
 	}

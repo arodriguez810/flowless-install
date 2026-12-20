@@ -77,7 +77,21 @@ func main() {
 	_ = flag.Bool("panel", false, "abrir el panel (lo mismo que sin argumentos)")
 	puerto := flag.Int("puerto", 0, "puerto local de la interfaz (0 = uno libre)")
 	base := flag.String("base", "", "con --servicios: modo servicio de un servidor Windows (lo lanza la tarea «Flowless»)")
+	desplegar := flag.Bool("desplegar", false, "con --base: despliega la rama (lo corre el workflow del CI/CD en el servidor)")
+	rama := flag.String("rama", "main", "con --desplegar: la rama que se despliega")
 	flag.Parse()
+
+	if *desplegar {
+		m, err := leerManifiesto(manifiestoJSON)
+		if err != nil {
+			log.Fatalf("manifiesto.json inválido: %v", err)
+		}
+		if err := Desplegar(*base, *rama, m); err != nil {
+			fmt.Fprintln(os.Stderr, "✗", err)
+			os.Exit(1)
+		}
+		return
+	}
 
 	// Modo servicio del servidor Windows: sin interfaz, sin el estado de la persona.
 	if *servicios && *base != "" {

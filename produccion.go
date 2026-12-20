@@ -68,8 +68,10 @@ func (a *App) ejecutor() ejecutor {
 	p := a.pila()
 	e := ejecutor{dir: p.Instancia(), env: p.Entorno()}
 	if a.Estado.Copia().Perfil == "prod-linux" {
-		e.usuario = usuarioLinux
 		e.env = append(e.env, "HOME="+p.Ruta("datos", "home"))
+		if os.Geteuid() == 0 {
+			e.usuario = usuarioLinux // el instalador corre como root; el despliegue ya corre como flowless
+		}
 	}
 	return e
 }
@@ -404,6 +406,9 @@ type configServicio struct {
 
 func guardarConfigServicio(d Datos) error {
 	b, _ := json.MarshalIndent(configServicio{d.Perfil, d.Base, d.PuertoWeb, d.PuertoDB, d.Dominio}, "", "  ")
+	if err := os.MkdirAll(filepath.Join(d.Base, "config"), 0o755); err != nil {
+		return err
+	}
 	return os.WriteFile(filepath.Join(d.Base, "config", archivoServSvc), b, 0o644)
 }
 
@@ -649,6 +654,16 @@ func (a *App) serviciosLinux(t *Tarea) error {
 	p := a.pila()
 	d := a.Estado.Copia()
 	inst := p.Instancia()
+	// El programa queda en la carpeta de Flowless: lo usa el despliegue del CI/CD.
+	if exe, err := os.Executable(); err == nil && !mismoArchivo(exe, p.Ruta("flowless-install")) {
+		if err := copiar(exe, p.Ruta("flowless-install")); err != nil {
+			return err
+		}
+		_ = os.Chmod(p.Ruta("flowless-install"), 0o755)
+	}
+	if err := guardarConfigServicio(d); err != nil {
+		return err
+	}
 	archivos := map[string]string{
 		"/etc/php/" + phpLinux + "/fpm/pool.d/flowless.conf":   poolFPM(p),
 		"/etc/php/" + phpLinux + "/fpm/conf.d/99-flowless.ini": phpIniLinux,

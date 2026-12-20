@@ -266,6 +266,19 @@ func (a *App) Rutas(mux *http.ServeMux) {
 		}
 	})
 
+	// CI/CD de la mano: el token de GitHub solo vive en esta petición y en la tarea.
+	h("/api/cicd", func(r *http.Request) (any, error) {
+		var in PedidoCICD
+		if err := leer(r, &in); err != nil {
+			return nil, err
+		}
+		if strings.TrimSpace(in.Token) == "" || strings.TrimSpace(in.Repo) == "" {
+			return nil, errorf("faltan el token de GitHub y el repositorio")
+		}
+		t := a.Tareas.Lanzar("Configurar CI/CD", func(t *Tarea) error { return a.ConfigurarCICD(t, in) })
+		return t.Vista(0), nil
+	})
+
 	// Reabre el programa como administrador (servidor Windows). Suelta el candado
 	// antes, para que la copia elevada no se crea «la segunda».
 	h("/api/elevar", func(r *http.Request) (any, error) {

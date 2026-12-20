@@ -341,10 +341,31 @@ function vListo() {
     </div>
     <div id="panelTarea"></div>
   </div>
+  ${prod ? tarjetaCICD(e) : ''}
   <div id="log"></div>
   ${malo()}
   <div class="acciones"><button class="btn sec" id="olvidar">Instalar otra vez desde cero</button>
     <button class="btn sec" id="salir">${svc.length && !prod ? 'Cerrar y detener Flowless' : 'Cerrar'}</button></div>`
+}
+
+// CI/CD de la mano: un repositorio privado + un runner en este servidor. El token
+// de GitHub viaja solo en esta petición y no se guarda.
+function tarjetaCICD(e) {
+  const listo = !!e.cicd_repo
+  return `<div class="tarjeta"><h2>Publicar cambios solos (CI/CD)</h2>
+    ${listo ? `<p class="sub">Cada push a <b>${esc(e.cicd_rama || 'main')}</b> de
+      <a href="https://github.com/${esc(e.cicd_repo)}/actions" target="_blank" rel="noopener">${esc(e.cicd_repo)}</a>
+      se despliega aquí solo (migra, compila y reinicia). Puedes volver a armarlo con otro repositorio.</p>` :
+    `<p class="sub">Sube este código a un repositorio <b>privado</b> de GitHub y deja este servidor escuchando:
+      cada push se publica solo. Necesitas un token de GitHub con permiso <code>repo</code> y <code>workflow</code>
+      (classic) o, en uno de grano fino, «Contents», «Workflows» y «Administration» de lectura y escritura.</p>`}
+    ${!S.admin ? `<p class="sub">Hay que ${S.sistema === 'windows' ? 'abrir este programa como administrador' : 'correr este programa con sudo'}: se registra un servicio.</p>` : ''}
+    <label>Token de GitHub</label><input id="cicdToken" type="password" autocomplete="off" placeholder="ghp_… o github_pat_…">
+    <label>Repositorio (dueño/nombre)</label><input id="cicdRepo" value="${esc(e.cicd_repo || '')}" placeholder="miempresa/flowless">
+    <label class="linea"><input type="checkbox" id="cicdCrear" ${listo ? '' : 'checked'}> Crearlo si no existe (privado)</label>
+    <label>Rama que se publica</label><input id="cicdRama" value="${esc(e.cicd_rama || 'main')}">
+    <div class="fila" style="margin-top:12px"><button class="btn" id="cicd" ${!S.admin ? 'disabled' : ''}>${listo ? 'Volver a armar' : 'Armar el CI/CD'}</button></div>
+  </div>`
 }
 
 function estadoTexto(s) {
@@ -393,6 +414,16 @@ function enlazar() {
       const r = await api('/api/elevar', {})
       if (r.ya) { await cargar('perfil'); return }
       $('#vista').innerHTML = '<h1>Abriendo como administrador…</h1><p class="sub">Acepta el aviso de Windows. Esta ventana se puede cerrar: la nueva sigue donde ibas.</p>'
+    } catch (e) { error = e.message; pintar() }
+  })
+  on('cicd', async () => {
+    const token = $('#cicdToken').value.trim()
+    const repo = $('#cicdRepo').value.trim()
+    if (!token || !repo) { error = 'Escribe el token de GitHub y el repositorio.'; pintar(); return }
+    try {
+      const t = await api('/api/cicd', { token, repo, rama: $('#cicdRama').value.trim(), crear: $('#cicdCrear').checked })
+      $('#cicdToken').value = ''
+      seguir(t.id)
     } catch (e) { error = e.message; pintar() }
   })
   on('salir', async () => {
