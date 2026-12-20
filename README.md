@@ -92,6 +92,6 @@ dependencias, migraciones, compilar, cachés y reiniciar. El token que pegas en 
 ## Para quien mantiene este repositorio
 
 - Actualizar una pieza de la pila de Windows: cambiar `version`, `urls` y `sha256` en `manifiesto.json` (el sha256 oficial de cada proveedor) y publicar una versión.
-- Publicar: `git tag v0.2.0 && git push --tags`. El flujo `.github/workflows/compilar.yml` prueba (Linux y Windows), compila los seis ejecutables y crea la versión.
+- Publicar: `./publicar.sh 0.2.5` (en una máquina de desarrollo con Docker y `gh` en la cuenta arodriguez810): prueba, compila los seis ejecutables con Go en Docker, sube el tag y crea la versión. **Nunca con GitHub Actions.**
 - Pruebas locales sin Go instalado: `docker run --rm -v "$PWD":/src -w /src golang:1.26 go test ./...`.
 - Prueba contra un Flowless real (gasta un token): `FI_E2E_ORIGEN=… FI_E2E_TOKEN=fit_… FI_E2E_CLAVE=… go test -run TestContraUnFlowlessReal -v`.
