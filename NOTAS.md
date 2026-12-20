@@ -1,3 +1,9 @@
+## Novedades de la 0.2.0
+
+- **Servidores de producción**: Windows Server (ábrelo como administrador) y Linux (Ubuntu 22.04/24.04, Debian 12/13, con `sudo`). Flowless queda como servicio, arranca solo con el servidor y, con un dominio, sale con HTTPS.
+- **Publicar cambios solos (CI/CD)**: desde el panel de un servidor, el código se sube a un repositorio privado de GitHub y cada push se despliega solo.
+- En Linux sin pantalla: `sudo ./flowless-install-linux-amd64 --consola` y abre la dirección que imprime.
+
 ## Cómo instalar
 
 1. Pide un **token de instalación** a quien administra un Flowless que ya funciona (FLOW → Instalaciones → Nuevo token). Te dará también la contraseña del administrador.
