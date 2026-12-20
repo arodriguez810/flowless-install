@@ -59,6 +59,21 @@ El programa imprime una dirección `http://127.0.0.1:…` y la línea `ssh -L �
 (la interfaz nunca escucha fuera del servidor). Con dominio: antes de instalar, el dominio tiene que apuntar al
 servidor y los puertos 80 y 443 estar abiertos.
 
+## Publicar cambios solos (CI/CD)
+
+En un servidor ya instalado, el panel ofrece **«Publicar cambios solos (CI/CD)»**. Con un token de GitHub
+(`repo` + `workflow`, o de grano fino con Contents, Workflows y Administration):
+
+1. Sube el código instalado a un repositorio **privado** (lo crea si no existe) con el flujo
+   `.github/workflows/desplegar-produccion.yml`.
+2. Registra en el servidor un runner de GitHub Actions como servicio (etiqueta `flowless-produccion`),
+   descargado de GitHub y comprobado con su sha256.
+3. Lanza la primera corrida y te muestra cómo terminó.
+
+Desde entonces, cada push a la rama corre `flowless-install --desplegar` en el propio servidor: modo
+mantenimiento, trae el código con el token temporal del job (en el servidor no queda ninguna credencial),
+dependencias, migraciones, compilar, cachés y reiniciar. El token que pegas en el panel no se guarda.
+
 ## Seguridad
 
 - La interfaz se sirve solo en `127.0.0.1`, con un token por sesión.
