@@ -21,10 +21,9 @@ type App struct {
 	Manifiesto *Manifiesto
 	Salir      func(detener bool)
 
-	mu        sync.Mutex
-	sup       *Supervisor
-	tarea     string // la instalación en curso
-	repoToken string // token de un repositorio privado: solo en memoria
+	mu    sync.Mutex
+	sup   *Supervisor
+	tarea string // la instalación en curso
 }
 
 // supervisor de la PC de desarrollo Windows (uno por carpeta y puertos).
@@ -129,8 +128,7 @@ func (a *App) Rutas(mux *http.ServeMux) {
 		a.Estado.Cambiar(func(s *Estado) {
 			s.Origen, s.OrigenNombre, s.PerfilToken = o.Base, def(c.Origen.Nombre, o.Base), c.Perfil
 			s.AdminNombre, s.AdminCorreo, s.SesionVence = c.Administrador.Nombre, c.Administrador.Correo, c.SesionVence
-			s.Codigo = CodigoInfo{Disponible: c.Codigo.Disponible, Nombre: c.Codigo.Nombre, Archivo: c.Codigo.Archivo,
-				Peso: c.Codigo.Peso, Sha256: c.Codigo.Sha256, URL: c.Codigo.URL}
+			s.Codigo = c.Codigo
 			s.ClaveOK, s.Paso = false, "clave"
 			s.sec.Sesion, s.sec.Hash = c.Sesion, ""
 		})
@@ -156,9 +154,9 @@ func (a *App) Rutas(mux *http.ServeMux) {
 
 	h("/api/perfil", func(r *http.Request) (any, error) {
 		var in struct {
-			Perfil, Base, Repo, Rama, RepoToken string
-			Dominio, CorreoTLS                  string
-			Opciones                            map[string]bool
+			Perfil, Base       string
+			Dominio, CorreoTLS string
+			Opciones           map[string]bool
 		}
 		if err := leer(r, &in); err != nil {
 			return nil, err
@@ -173,11 +171,7 @@ func (a *App) Rutas(mux *http.ServeMux) {
 			for k, v := range in.Opciones {
 				s.Opciones[k] = v
 			}
-			if repo := strings.TrimSpace(in.Repo); repo != "" {
-				s.Codigo.Repo, s.Codigo.Rama = repo, strings.TrimSpace(in.Rama)
-			}
 		})
-		a.repoToken = in.RepoToken
 		return a.Estado.Copia(), nil
 	})
 

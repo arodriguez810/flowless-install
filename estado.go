@@ -49,8 +49,9 @@ type CodigoInfo struct {
 	Peso       int64  `json:"peso"`
 	Sha256     string `json:"sha256"`
 	URL        string `json:"url"`
-	Repo       string `json:"repo"` // alternativa: clonar un repositorio
-	Rama       string `json:"rama"`
+	// Preparando: el origen todavía arma el código de su instancia (git archive, una vez
+	// por commit). El paso «Código» espera a que esté; quien instala no indica nada.
+	Preparando bool `json:"preparando"`
 }
 
 type Secretos struct {

@@ -52,7 +52,7 @@ func VCRedist(t *Tarea, url, carpeta string) error {
 	}
 	t.Linea("Firma de Microsoft comprobada. Instalando (acepta el aviso de Windows)…")
 	ps := "$p = Start-Process -FilePath '" + exe + "' -ArgumentList '/install','/quiet','/norestart' -Verb RunAs -Wait -PassThru; exit $p.ExitCode"
-	cmd := exec.Command("powershell", "-NoProfile", "-NonInteractive", "-Command", ps)
+	cmd := comando("powershell", "-NoProfile", "-NonInteractive", "-Command", ps)
 	sinVentana(cmd)
 	err := cmd.Run()
 	codigo := 0
@@ -143,7 +143,7 @@ func crearAcceso(lnk, destino, argumentos, descripcion string) error {
 		"$s.TargetPath = " + q(destino) + "; $s.Arguments = " + q(argumentos) + "; " +
 		"$s.WorkingDirectory = " + q(filepath.Dir(destino)) + "; $s.Description = " + q(descripcion) + "; " +
 		"$s.IconLocation = " + q(destino+",0") + "; $s.Save()"
-	cmd := exec.Command("powershell", "-NoProfile", "-NonInteractive", "-Command", ps)
+	cmd := comando("powershell", "-NoProfile", "-NonInteractive", "-Command", ps)
 	sinVentana(cmd)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("no pude crear el acceso directo: %s", strings.TrimSpace(string(out)))

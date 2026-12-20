@@ -15,42 +15,6 @@ import (
 
 // ── Código ───────────────────────────────────────────────────────────────────
 
-// Clonar trae el repositorio. El token (si es privado) viaja por variables de
-// entorno del proceso (http.extraheader): no queda en la URL ni en .git/config.
-// gitExe es el git que se usa: el de la pila en Windows nativo, el del sistema si no.
-var gitExe = "git"
-
-// envGit: el entorno de git (el de la pila en Windows nativo).
-var envGit = func() []string { return os.Environ() }
-
-func Clonar(t *Tarea, url, rama, destino, token string) error {
-	if !regexp.MustCompile(`^https://`).MatchString(url) {
-		return fmt.Errorf("la dirección del repositorio debe empezar con https://")
-	}
-	if _, err := os.Stat(filepath.Join(destino, "composer.json")); err == nil {
-		t.Linea("La carpeta ya tiene una instancia de Flowless: no se clona otra vez.")
-		return nil
-	}
-	if err := os.MkdirAll(filepath.Dir(destino), 0o755); err != nil {
-		return err
-	}
-	env := append(envGit(), "GIT_TERMINAL_PROMPT=0")
-	if token != "" {
-		usuario := "x-access-token"
-		if strings.Contains(url, "gitlab") {
-			usuario = "oauth2"
-		}
-		env = append(env, "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=http.extraheader",
-			"GIT_CONFIG_VALUE_0=AUTHORIZATION: basic "+base64.StdEncoding.EncodeToString([]byte(usuario+":"+token)))
-	}
-	args := []string{"clone", "--progress", url, destino}
-	if rama != "" {
-		args = []string{"clone", "--progress", "--branch", rama, url, destino}
-	}
-	t.Fase("Clonando el repositorio")
-	return t.Correr(filepath.Dir(destino), env, nil, 30*time.Minute, []string{token}, gitExe, args...)
-}
-
 // ── Configuración (.env) ─────────────────────────────────────────────────────
 
 type Config struct {

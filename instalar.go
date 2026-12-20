@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
@@ -191,48 +192,69 @@ func (a *App) pila() *Pila {
 	return &Pila{Base: d.Base, M: a.Manifiesto, Prod: esProd(d.Perfil)}
 }
 
-// obtenerCodigo: el .zip que el origen marcó «para instalar» o, si no hay, el repositorio.
+// obtenerCodigo: siempre del Flowless de origen (la exportación que ofrece o el código
+// de su instancia). Si todavía lo está armando, se espera aquí: nadie escribe un repositorio.
 func (a *App) obtenerCodigo(t *Tarea, destino string) error {
 	if _, err := os.Stat(filepath.Join(destino, "composer.json")); err == nil {
 		t.Linea("La carpeta ya tiene el código de Flowless: se usa ese.")
 		return nil
 	}
+	o, err := a.origen()
+	if err != nil {
+		return err
+	}
+	if err := esperarCodigo(t, a, o, 15*time.Minute, 5*time.Second); err != nil {
+		return err
+	}
 	d := a.Estado.Copia()
-	if d.Codigo.Disponible {
-		o, err := a.origen()
+	zip := filepath.Join(d.Base, "descargas", "instancia-"+d.Codigo.Sha256[:12]+".zip")
+	t.Linea("Descargando «%s» desde %s (%s).", d.Codigo.Nombre, d.OrigenNombre, tamano(d.Codigo.Peso))
+	c := &Canje{Codigo: d.Codigo}
+	if err := o.DescargarCodigo(t, c, zip); err != nil {
+		return err
+	}
+	raiz, err := raizDelCodigo(zip)
+	if err != nil {
+		return err
+	}
+	t.Linea("Descomprimiendo el código…")
+	_ = os.RemoveAll(destino + ".parte")
+	if err := Descomprimir(zip, destino+".parte", raiz); err != nil {
+		return err
+	}
+	if err := os.RemoveAll(destino); err != nil {
+		return fmt.Errorf("no pude limpiar %s: %w", destino, err)
+	}
+	return os.Rename(destino+".parte", destino)
+}
+
+// esperarCodigo pregunta al origen hasta que el código esté listo (o se acabe el plazo).
+func esperarCodigo(t *Tarea, a *App, o *Origen, plazo, cada time.Duration) error {
+	fin := time.Now().Add(plazo)
+	avisado := false
+	for {
+		d := a.Estado.Copia()
+		if d.Codigo.Disponible && len(d.Codigo.Sha256) >= 12 {
+			return nil
+		}
+		if !avisado {
+			t.Linea("%s está preparando el código para descargar (se hace una vez): espero a que esté listo…", d.OrigenNombre)
+			avisado = true
+		}
+		if time.Now().After(fin) {
+			return fmt.Errorf("%s no terminó de preparar el código. Vuelve a intentarlo en unos minutos (o avisa a quien te dio el token)", d.OrigenNombre)
+		}
+		time.Sleep(cada)
+		c, err := o.EstadoCodigo()
 		if err != nil {
-			return err
+			var eo *ErrOrigen
+			if errors.As(err, &eo) && eo.Status < 500 && eo.Status != 429 {
+				return err // sesión vencida u otro motivo que esperar no arregla
+			}
+			continue // la red o el origen tuvieron un mal momento: se reintenta
 		}
-		zip := filepath.Join(d.Base, "descargas", "instancia-"+d.Codigo.Sha256[:12]+".zip")
-		t.Linea("Descargando «%s» desde %s (%s).", d.Codigo.Nombre, d.OrigenNombre, tamano(d.Codigo.Peso))
-		c := &Canje{}
-		c.Codigo.Disponible, c.Codigo.URL, c.Codigo.Sha256 = true, d.Codigo.URL, d.Codigo.Sha256
-		if err := o.DescargarCodigo(t, c, zip); err != nil {
-			return err
-		}
-		raiz, err := raizDelCodigo(zip)
-		if err != nil {
-			return err
-		}
-		t.Linea("Descomprimiendo el código…")
-		_ = os.RemoveAll(destino + ".parte")
-		if err := Descomprimir(zip, destino+".parte", raiz); err != nil {
-			return err
-		}
-		if err := os.RemoveAll(destino); err != nil {
-			return fmt.Errorf("no pude limpiar %s: %w", destino, err)
-		}
-		return os.Rename(destino+".parte", destino)
+		a.Estado.Cambiar(func(s *Estado) { s.Codigo = c })
 	}
-	if d.Codigo.Repo == "" {
-		return fmt.Errorf("no hay código que instalar: pide en el Flowless de origen que marquen una exportación «para instalar», o indica un repositorio")
-	}
-	if d.Perfil == "dev-windows" || d.Perfil == "prod-windows" {
-		p := a.pila()
-		gitExe = p.Exe("git")
-		envGit = func() []string { return append(os.Environ(), p.Entorno()...) }
-	}
-	return Clonar(t, d.Codigo.Repo, d.Codigo.Rama, destino, a.repoToken)
 }
 
 // iniciarBase (PC de desarrollo): initdb, arrancar PostgreSQL con el supervisor y crear la base.

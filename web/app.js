@@ -192,11 +192,8 @@ function vPerfil() {
     <h2>Código</h2>
     ${cod.disponible
       ? `<p>Se instala <b>${esc(cod.nombre)}</b> (${peso(cod.peso)}), la versión que ${esc(e.origen_nombre)} marcó «para instalar».</p>`
-      : `<p>${esc(e.origen_nombre)} no tiene ninguna versión marcada «para instalar». Puedes traer el código de un repositorio:</p>
-         <label for="repo">Repositorio (https://…)</label><input type="text" id="repo" value="${esc(cod.repo || '')}" placeholder="https://github.com/empresa/flowless.git">
-         <div class="fila"><div style="flex:1"><label for="rama">Rama</label><input type="text" id="rama" value="${esc(cod.rama || '')}" placeholder="main"></div>
-         <div style="flex:2"><label for="repoToken">Token del repositorio (si es privado)</label><input type="password" id="repoToken" autocomplete="off"></div></div>
-         <p class="sub" style="margin:6px 0 0">El token del repositorio no se guarda: solo se usa para clonar.</p>`}
+      : `<p>Se instala el código de <b>${esc(e.origen_nombre)}</b>. Lo está preparando allá (se hace una sola vez):
+         al instalar se descarga en cuanto esté listo. No tienes que hacer nada.</p>`}
   </div>
   ${nativo ? `<div class="tarjeta">
     <h2>Opciones</h2>
@@ -211,7 +208,6 @@ function vPerfil() {
 async function elegirPerfil() {
   error = ''
   const cuerpo = { perfil: elegido, base: $('#base').value, opciones: {} }
-  if ($('#repo')) { cuerpo.repo = $('#repo').value; cuerpo.rama = $('#rama').value; cuerpo.repoToken = $('#repoToken').value }
   if ($('#opVite')) cuerpo.opciones = { vite: $('#opVite').checked, arranque: $('#opArranque').checked, acceso: $('#opAcceso').checked }
   if ($('#dominio')) { cuerpo.dominio = $('#dominio').value; cuerpo.correoTls = $('#correoTls').value }
   try {

@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -237,7 +236,7 @@ func (a *App) ConfigurarCICD(t *Tarea, in PedidoCICD) error {
 			return err
 		}
 	}
-	if exec.Command(a.git(), "-C", inst, "-c", "safe.directory=*", "check-ignore", "-q", ".env").Run() != nil {
+	if comando(a.git(), "-C", inst, "-c", "safe.directory=*", "check-ignore", "-q", ".env").Run() != nil {
 		f, err := os.OpenFile(filepath.Join(inst, ".gitignore"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 		if err != nil {
 			return err
@@ -256,12 +255,12 @@ func (a *App) ConfigurarCICD(t *Tarea, in PedidoCICD) error {
 	if err := a.gitCon(t, inst, "", 5*time.Minute, "add", "-A"); err != nil {
 		return err
 	}
-	if out, _ := exec.Command(a.git(), "-C", inst, "-c", "safe.directory=*", "status", "--porcelain").Output(); len(bytes.TrimSpace(out)) > 0 {
+	if out, _ := comando(a.git(), "-C", inst, "-c", "safe.directory=*", "status", "--porcelain").Output(); len(bytes.TrimSpace(out)) > 0 {
 		if err := a.gitCon(t, inst, "", 5*time.Minute, "commit", "-q", "-m", "Instancia de Flowless y despliegue a producción (Flowless Install)"); err != nil {
 			return err
 		}
 	}
-	_ = exec.Command(a.git(), "-C", inst, "-c", "safe.directory=*", "remote", "remove", "origin").Run()
+	_ = comando(a.git(), "-C", inst, "-c", "safe.directory=*", "remote", "remove", "origin").Run()
 	if err := a.gitCon(t, inst, "", time.Minute, "remote", "add", "origin", "https://github.com/"+duenio+"/"+nombre+".git"); err != nil {
 		return err
 	}

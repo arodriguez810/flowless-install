@@ -5,7 +5,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"os/exec"
 	"strings"
 	"sync"
 	"time"
@@ -109,7 +108,7 @@ func (t *Tarea) Vista(desde int) map[string]any {
 func (t *Tarea) Correr(dir string, env []string, stdin io.Reader, timeout time.Duration, ocultar []string, nombre string, args ...string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, nombre, args...)
+	cmd := comandoCtx(ctx, nombre, args...)
 	sinVentana(cmd)
 	cmd.Dir = dir
 	if env != nil {

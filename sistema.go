@@ -85,7 +85,7 @@ func puertoLibre(p int) bool {
 }
 
 func salida(timeout time.Duration, nombre string, args ...string) string {
-	cmd := exec.Command(nombre, args...)
+	cmd := comando(nombre, args...)
 	done := make(chan []byte, 1)
 	go func() { out, _ := cmd.CombinedOutput(); done <- out }()
 	select {

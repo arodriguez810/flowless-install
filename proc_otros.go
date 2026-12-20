@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"os/exec"
 	"syscall"
 )
@@ -14,4 +15,13 @@ func sinVentana(cmd *exec.Cmd) {
 
 func matarArbol(pid int) {
 	_ = syscall.Kill(-pid, syscall.SIGTERM)
+}
+
+// Fuera de Windows no hay ventanas de consola que esconder.
+func ocultarVentana(*exec.Cmd) {}
+
+func comando(nombre string, args ...string) *exec.Cmd { return exec.Command(nombre, args...) }
+
+func comandoCtx(ctx context.Context, nombre string, args ...string) *exec.Cmd {
+	return exec.CommandContext(ctx, nombre, args...)
 }

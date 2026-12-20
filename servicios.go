@@ -305,13 +305,13 @@ func serviciosNativos(p *Pila, d Datos) []DefServicio {
 	datosPG := p.Ruta("datos", "postgres")
 	cmdEn := func(dir string, extra []string, nombre string, args ...string) func() (*exec.Cmd, error) {
 		return func() (*exec.Cmd, error) {
-			c := exec.Command(nombre, args...)
+			c := comando(nombre, args...)
 			c.Dir, c.Env = dir, append(append([]string{}, env...), extra...)
 			return c, nil
 		}
 	}
 	pgCtl := func(args ...string) *exec.Cmd {
-		c := exec.Command(p.pgBin("pg_ctl"), args...)
+		c := comando(p.pgBin("pg_ctl"), args...)
 		c.Env = env
 		sinVentana(c)
 		return c
@@ -320,7 +320,7 @@ func serviciosNativos(p *Pila, d Datos) []DefServicio {
 	var defs []DefServicio
 	if p.Prod {
 		sc := func(accion string) *exec.Cmd {
-			c := exec.Command("sc.exe", accion, servicioPGWin)
+			c := comando("sc.exe", accion, servicioPGWin)
 			sinVentana(c)
 			return c
 		}

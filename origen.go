@@ -29,14 +29,16 @@ type Canje struct {
 		Nombre string `json:"nombre"`
 		URL    string `json:"url"`
 	} `json:"origen"`
-	Codigo struct {
-		Disponible bool   `json:"disponible"`
-		Nombre     string `json:"nombre"`
-		Archivo    string `json:"archivo"`
-		Peso       int64  `json:"peso"`
-		Sha256     string `json:"sha256"`
-		URL        string `json:"url"`
-	} `json:"codigo"`
+	Codigo CodigoInfo `json:"codigo"`
+}
+
+// EstadoCodigo pregunta si el código ya está listo (mientras el origen lo arma).
+func (o *Origen) EstadoCodigo() (CodigoInfo, error) {
+	var r struct {
+		Codigo CodigoInfo `json:"codigo"`
+	}
+	err := o.pedir(http.MethodGet, "codigo/estado", nil, &r)
+	return r.Codigo, err
 }
 
 // Origen habla con un Flowless (la base es su dirección, p. ej. https://flowless.empresa.com).

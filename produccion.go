@@ -6,7 +6,6 @@ import (
 	"io"
 	"net"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -187,7 +186,7 @@ func esAdministrador() bool {
 		return os.Geteuid() == 0
 	}
 	// «net session» solo responde con permisos de administrador (truco clásico, sin APIs).
-	c := exec.Command("net", "session")
+	c := comando("net", "session")
 	sinVentana(c)
 	return c.Run() == nil
 }
@@ -199,7 +198,7 @@ func elevar() error {
 		return err
 	}
 	q := "'" + strings.ReplaceAll(exe, "'", "''") + "'"
-	c := exec.Command("powershell", "-NoProfile", "-NonInteractive", "-Command", "Start-Process -FilePath "+q+" -Verb RunAs")
+	c := comando("powershell", "-NoProfile", "-NonInteractive", "-Command", "Start-Process -FilePath "+q+" -Verb RunAs")
 	sinVentana(c)
 	if out, err := c.CombinedOutput(); err != nil {
 		return fmt.Errorf("Windows no lo abrió como administrador: %s", strings.TrimSpace(string(out)))
@@ -216,7 +215,7 @@ func (a *App) baseWindowsServicio(t *Tarea) error {
 	}
 	d := a.Estado.Copia()
 	datos := p.Ruta("datos", "postgres")
-	consulta := exec.Command("sc.exe", "query", servicioPGWin)
+	consulta := comando("sc.exe", "query", servicioPGWin)
 	sinVentana(consulta)
 	if consulta.Run() != nil {
 		t.Linea("Dando acceso a la cuenta de red sobre los datos de la base…")
@@ -250,7 +249,7 @@ func (a *App) serviciosWindows(t *Tarea) error {
 	exe, _ := os.Executable()
 	destino := p.Ruta("flowless-install.exe")
 	if !mismoArchivo(exe, destino) {
-		_ = exec.Command("schtasks", "/End", "/TN", tareaWindows).Run()
+		_ = comando("schtasks", "/End", "/TN", tareaWindows).Run()
 		time.Sleep(2 * time.Second)
 		if err := copiar(exe, destino); err != nil {
 			return fmt.Errorf("no pude copiar Flowless Install a %s: %w", destino, err)
@@ -268,7 +267,7 @@ func (a *App) serviciosWindows(t *Tarea) error {
 	if d.Dominio == "" {
 		puertos = fmt.Sprint(d.PuertoWeb)
 	}
-	_ = exec.Command("netsh", "advfirewall", "firewall", "delete", "rule", "name=Flowless web").Run()
+	_ = comando("netsh", "advfirewall", "firewall", "delete", "rule", "name=Flowless web").Run()
 	if err := t.Correr(p.Base, nil, nil, time.Minute, nil, "netsh", "advfirewall", "firewall", "add", "rule",
 		"name=Flowless web", "dir=in", "action=allow", "protocol=TCP", "localport="+puertos); err != nil {
 		t.Linea("⚠ No pude abrir el cortafuegos (%v): ábrelo a mano para los puertos %s.", err, puertos)
@@ -281,7 +280,7 @@ func (a *App) serviciosWindows(t *Tarea) error {
 	if err := t.Correr(p.Base, nil, nil, time.Minute, nil, "schtasks", "/Create", "/TN", tareaWindows, "/XML", xml, "/F"); err != nil {
 		return err
 	}
-	_ = exec.Command("schtasks", "/End", "/TN", tareaWindows).Run()
+	_ = comando("schtasks", "/End", "/TN", tareaWindows).Run()
 	if err := t.Correr(p.Base, nil, nil, time.Minute, nil, "schtasks", "/Run", "/TN", tareaWindows); err != nil {
 		return err
 	}
@@ -465,7 +464,7 @@ func estadoServiciosWindows(p *Pila, d Datos) []map[string]any {
 
 func tareaWindowsAccion(accion string) error {
 	correr := func(args ...string) error {
-		c := exec.Command("schtasks", args...)
+		c := comando("schtasks", args...)
 		sinVentana(c)
 		if out, err := c.CombinedOutput(); err != nil {
 			if !esAdministrador() {
@@ -590,7 +589,7 @@ func (a *App) pasosProdLinux() []pasoInst {
 			return raiz(t, 40*time.Minute, "bash", "-c", scriptPaquetes(leerDistro(b)))
 		}},
 		{"usuario", "Usuario de sistema «flowless»", false, func(t *Tarea) error {
-			if exec.Command("id", "-u", usuarioLinux).Run() != nil {
+			if comando("id", "-u", usuarioLinux).Run() != nil {
 				if err := raiz(t, time.Minute, "useradd", "--system", "--user-group", "--home-dir", p.Ruta("datos", "home"),
 					"--shell", "/usr/sbin/nologin", usuarioLinux); err != nil {
 					return err
@@ -642,7 +641,7 @@ func (a *App) baseLinux(t *Tarea) error {
 END $$;`); err != nil {
 		return err
 	}
-	out, _ := exec.Command("runuser", "-u", "postgres", "--", "psql", "-tAc", "SELECT 1 FROM pg_database WHERE datname = 'flowless'").Output()
+	out, _ := comando("runuser", "-u", "postgres", "--", "psql", "-tAc", "SELECT 1 FROM pg_database WHERE datname = 'flowless'").Output()
 	if strings.TrimSpace(string(out)) == "1" {
 		t.Linea("La base «flowless» ya existe.")
 		return nil
@@ -866,7 +865,7 @@ func accionLinux(clave, accion string) error {
 	} else {
 		return fmt.Errorf("servicio desconocido: %s", clave)
 	}
-	out, err := exec.Command("systemctl", append([]string{verbo}, unidades...)...).CombinedOutput()
+	out, err := comando("systemctl", append([]string{verbo}, unidades...)...).CombinedOutput()
 	if err != nil {
 		if os.Geteuid() != 0 {
 			return fmt.Errorf("para manejar los servicios abre este programa con sudo")
