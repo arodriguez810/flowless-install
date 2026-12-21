@@ -84,6 +84,9 @@ func (a *App) Rutas(mux *http.ServeMux) {
 	h("/api/ping", func(r *http.Request) (any, error) { return map[string]any{"ok": true}, nil })
 
 	h("/api/estado", func(r *http.Request) (any, error) {
+		// El avance se contrasta con el disco antes de mostrarlo: un paso cuyos archivos
+		// se borraron no sale como hecho.
+		a.revisarSiLibre()
 		d := a.Estado.Copia()
 		var pasos []map[string]any
 		for _, p := range a.pasosDe(d.Perfil) {

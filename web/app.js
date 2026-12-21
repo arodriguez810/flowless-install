@@ -366,12 +366,15 @@ function vInstalar() {
   const fallo = t.estado === 'fallo' ? { titulo: t.paso, mensaje: t.error, accion: t.accion, tecnico: ue?.tecnico, paso: ue?.paso } : (!t.estado && ue ? ue : null)
   // El mensaje del servidor ya trae el nombre del paso delante («Código de Flowless: …»): no repetirlo.
   if (fallo && fallo.titulo && (fallo.mensaje || '').startsWith(fallo.titulo + ': ')) fallo.mensaje = fallo.mensaje.slice(fallo.titulo.length + 2)
-  const accionFallo = fallo && fallo.accion === 'token' ? 'token' : ''
+  const accionFallo = fallo && (fallo.accion === 'token' || fallo.accion === 'reintentar') ? fallo.accion : ''
   const textoFallo = fallo ? `${fallo.titulo || ''}: ${fallo.mensaje || ''}${fallo.tecnico ? ' (' + fallo.tecnico + ')' : ''}` : ''
   return `
   <h1>Instalar</h1>
   <p class="sub">${esc(S.estado.base)} · ${esc((S.perfiles.find((x) => x.perfil.clave === S.estado.perfil) || {}).perfil?.nombre || '')}.
   La primera vez descarga unos 600 MB y tarda entre 10 y 30 minutos. Si se corta, al volver retoma donde iba.</p>
+  ${!corriendo && (S.estado.revisado || []).length ? `<div class="tarjeta aviso"><b>Faltan archivos de pasos que ya estaban hechos.</b>
+      ${(S.estado.revisado || []).map((m) => `<p style="margin:6px 0 0">${esc(m)}</p>`).join('')}
+      <p style="margin:6px 0 0">Pulsa «${fallo ? 'Reintentar' : 'Instalar'}»: se vuelven a descargar y configurar.</p></div>` : ''}
   <div class="tarjeta"><ul class="lista-pasos">${lista}</ul>${pct}</div>
   ${t.estado === 'detenida' ? `<div class="tarjeta aviso"><b>Se detuvo.</b> Lo hecho se conserva: «Instalar» sigue desde donde iba.</div>` : ''}
   ${fallo ? `<div class="malo">
@@ -380,6 +383,7 @@ function vInstalar() {
       ${fallo.tecnico ? `<p class="sub" style="margin:0">Detalle técnico: ${esc(fallo.tecnico)}</p>` : ''}
       ${fallo.fecha ? `<p class="sub" style="margin:0">Pasó el ${esc(new Date(fallo.fecha).toLocaleString())}.</p>` : ''}
       ${accionFallo === 'token' ? '<p style="margin:6px 0 0"><b>Qué hacer:</b> pide un token nuevo en FLOW → Instalaciones y pulsa «Usar otro token». Lo ya hecho se conserva.</p>' : ''}
+      ${accionFallo === 'reintentar' ? '<p style="margin:6px 0 0"><b>Qué hacer:</b> pulsa «Reintentar». Antes de seguir se comprueba en disco todo lo ya hecho y se vuelve a poner lo que falte.</p>' : ''}
       <div class="fila" style="margin-top:10px">
         ${accionFallo === 'token' ? '<button class="btn peq" data-ayuda="token">Usar otro token</button>' : ''}
         ${(fallo.paso || ue?.paso) ? `<button class="btn sec peq" data-repetir-limpio="${esc(fallo.paso || ue.paso)}">Repetir ese paso desde el principio</button>` : ''}

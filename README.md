@@ -57,6 +57,10 @@ Al terminar, el mismo programa es el **panel de Flowless Dev**: abrir Flowless, 
 
 ## Si algo sale mal
 
+**Lo hecho se comprueba en disco.** Si borras a mano la carpeta de Flowless (o una parte: las herramientas, el
+código, la base), el instalador lo nota al abrir y al pulsar «Instalar»: vuelve a descargar y configurar lo que falte
+y lo que dependa de eso. No hace falta reiniciar nada.
+
 Abajo de cada pantalla está **«¿Algo no va bien?»**:
 
 - **Diagnóstico**: prueba cada pieza (este programa, el Flowless de origen y tu token, el código publicado en

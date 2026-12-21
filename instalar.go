@@ -160,13 +160,33 @@ func (a *App) pasosDe(perfil string) []pasoInst {
 }
 
 // Instalar corre los pasos que falten (los hechos se saltan: se puede reanudar).
-func (a *App) Instalar(t *Tarea) error {
+func (a *App) Instalar(t *Tarea) error { return a.instalar(t, true) }
+
+// instalar: si un paso falla porque falta algo que otro paso ya había puesto (alguien borró
+// la carpeta), se rehace eso y se sigue solo, una vez, sin esperar a que la persona reintente.
+func (a *App) instalar(t *Tarea, puedeRehacer bool) error {
 	d := a.Estado.Copia()
 	pasos := a.pasosDe(d.Perfil)
 	if len(pasos) == 0 {
 		return fmt.Errorf("elige qué instalar primero")
 	}
 	a.Estado.Cambiar(func(s *Estado) { s.UltimoError = nil })
+	// Lo hecho se comprueba en disco, no en el avance guardado: si alguien borró la carpeta
+	// de herramientas, el código o la base, ese paso (y los que dependen de él) se rehacen.
+	t.Fase("Comprobando lo que ya está instalado")
+	if d.Base != "" {
+		if err := os.MkdirAll(d.Base, 0o755); err != nil {
+			return fmt.Errorf("no pude crear la carpeta %s: %w", d.Base, err)
+		}
+	}
+	if motivos := a.revisarHechos(); len(motivos) > 0 {
+		for _, m := range motivos {
+			t.Linea("↻ %s", m)
+		}
+	} else {
+		t.Linea("Todo lo hecho sigue en su sitio.")
+	}
+	a.Estado.Cambiar(func(s *Estado) { s.Revisado = nil })
 	for _, p := range pasos {
 		if a.Estado.Copia().Hechos[p.clave] {
 			t.Linea("✓ %s (ya hecho)", p.titulo)
@@ -183,6 +203,17 @@ func (a *App) Instalar(t *Tarea) error {
 			if p.tolerante {
 				t.Linea("⚠ %s no salió (%v): se sigue; se puede repetir desde el panel.", p.titulo, err)
 			} else {
+				// Si el fallo fue porque falta algo que un paso anterior había puesto, ese
+				// paso se desmarca ya: el próximo «Reintentar» lo rehace.
+				if m := a.revisarHechos(); len(m) > 0 {
+					for _, x := range m {
+						t.Linea("↻ %s", x)
+					}
+					if puedeRehacer {
+						t.Linea("Vuelvo a poner lo que falta y sigo…")
+						return a.instalar(t, false)
+					}
+				}
 				a.anotarError(t, p, err)
 				return fmt.Errorf("%s: %w", p.titulo, err)
 			}

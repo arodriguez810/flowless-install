@@ -42,6 +42,9 @@ type Datos struct {
 	Paso         string          `json:"paso"`
 	// UltimoError: el último paso que falló, con su motivo y qué hacer (se ve al volver a abrir).
 	UltimoError *UltimoError `json:"ultimo_error,omitempty"`
+	// Revisado: pasos que estaban hechos y a los que les faltaban archivos (se rehacen al
+	// instalar; se muestra hasta entonces).
+	Revisado []string `json:"revisado,omitempty"`
 }
 
 type UltimoError struct {

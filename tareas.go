@@ -48,6 +48,17 @@ func (e *ErrAccion) Error() string { return e.Mensaje }
 
 func (e *ErrAccion) AccionSugerida() string { return e.Accion }
 
+// ErrFalta: un programa o archivo que la instalación ya había puesto no está (alguien
+// borró la carpeta). «Reintentar» lo vuelve a poner: antes de seguir se comprueba en disco
+// todo lo hecho (comprobar.go).
+type ErrFalta struct{ Ruta string }
+
+func (e *ErrFalta) Error() string {
+	return "no existe " + e.Ruta + " (se borró después de instalarse). Pulsa «Reintentar»: el instalador comprueba lo que ya estaba hecho y vuelve a poner lo que falte"
+}
+
+func (e *ErrFalta) AccionSugerida() string { return "reintentar" }
+
 // ErrDetenida: la persona pidió detener la tarea.
 var ErrDetenida = errors.New("se detuvo a pedido tuyo: lo hecho se conserva y se puede seguir cuando quieras")
 
@@ -156,6 +167,22 @@ func nombreArchivo(s string) string {
 	return strings.Trim(b.String(), "-")
 }
 
+// AlgunaCorriendo: hay una tarea trabajando (instalar, borrar, preparar…).
+func (ts *Tareas) AlgunaCorriendo() bool {
+	ts.mu.Lock()
+	todas := make([]*Tarea, 0, len(ts.todas))
+	for _, t := range ts.todas {
+		todas = append(todas, t)
+	}
+	ts.mu.Unlock()
+	for _, t := range todas {
+		if t.Vista(0)["estado"] == "corriendo" {
+			return true
+		}
+	}
+	return false
+}
+
 func (ts *Tareas) Buscar(id string) *Tarea {
 	ts.mu.Lock()
 	defer ts.mu.Unlock()
@@ -210,6 +237,22 @@ func (t *Tarea) Vista(desde int) map[string]any {
 // (si no es nil) se le pasa por la entrada estándar: así viaja una contraseña,
 // nunca como argumento. `ocultar` se enmascara si aparece en la salida.
 func (t *Tarea) Correr(dir string, env []string, stdin io.Reader, timeout time.Duration, ocultar []string, nombre string, args ...string) error {
+	// Lo que alguien borró a mano se dice tal cual (Windows solo diría «The directory
+	// name is invalid»): la carpeta de trabajo se vuelve a crear, y un programa que ya no
+	// está se reporta como tal para que «Reintentar» vuelva a poner las herramientas.
+	if dir != "" {
+		if _, err := os.Stat(dir); err != nil {
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				return fmt.Errorf("no existe la carpeta %s y no pude crearla: %w", dir, err)
+			}
+			t.Linea("(La carpeta %s no existía: se volvió a crear.)", dir)
+		}
+	}
+	if filepath.IsAbs(nombre) {
+		if _, err := os.Stat(nombre); err != nil {
+			return &ErrFalta{Ruta: nombre}
+		}
+	}
 	ctx, cancel := context.WithTimeout(t.Contexto(), timeout)
 	defer cancel()
 	cmd := comandoCtx(ctx, nombre, args...)

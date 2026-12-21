@@ -245,6 +245,16 @@ func (a *App) Diagnostico() []Prueba {
 		}
 	}
 
+	// Lo hecho, comprobado en disco (no solo en el avance guardado).
+	if d.Perfil != "" {
+		if m := a.revisarSiLibre(); len(m) > 0 {
+			add("Lo hecho, en disco", "aviso", strings.Join(m, " ")+" Pulsa «Instalar» o «Reintentar» para rehacerlo.", "")
+			d = a.Estado.Copia()
+		} else {
+			add("Lo hecho, en disco", "ok", "Cada paso hecho tiene sus archivos en su sitio.", "")
+		}
+	}
+
 	// Avance y último fallo.
 	var hechos []string
 	for _, p := range a.pasosDe(d.Perfil) {
