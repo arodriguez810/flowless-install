@@ -6,6 +6,8 @@ import (
 	"compress/gzip"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -48,19 +50,28 @@ func Descargar(t *Tarea, urls []string, destino, sha string, cabeceras map[strin
 			if err == nil {
 				return nil
 			}
+			if t.Contexto().Err() != nil {
+				return ErrDetenida
+			}
+			var eo *ErrOrigen
+			if errors.As(err, &eo) && eo.Status >= 400 && eo.Status < 500 && eo.Status != 404 && eo.Status != 429 {
+				return err // el servidor dijo por qué no (sesión, permiso…): repetir no lo arregla
+			}
 			ultimo = err
 			t.Linea("⚠ %v (intento %d de 3)", err, intento)
 			if strings.Contains(err.Error(), "sha256") {
 				break // el archivo de esa dirección no es el esperado: probar la siguiente
 			}
-			time.Sleep(time.Duration(intento*2) * time.Second)
+			if err := t.Esperar(time.Duration(intento*2) * time.Second); err != nil {
+				return err
+			}
 		}
 	}
 	return fmt.Errorf("no se pudo descargar %s: %w", filepath.Base(destino), ultimo)
 }
 
 func bajar(t *Tarea, u, destino, sha string, cabeceras map[string]string) error {
-	req, err := http.NewRequest(http.MethodGet, u, nil)
+	req, err := http.NewRequestWithContext(t.Contexto(), http.MethodGet, u, nil)
 	if err != nil {
 		return err
 	}
@@ -74,7 +85,7 @@ func bajar(t *Tarea, u, destino, sha string, cabeceras map[string]string) error 
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return fmt.Errorf("%s respondió %d", host(u), res.StatusCode)
+		return errorDeRespuesta(res, host(u))
 	}
 	parte := destino + ".parte"
 	f, err := os.Create(parte)
@@ -286,4 +297,27 @@ func tamano(n int64) string {
 		return ""
 	}
 	return fmt.Sprintf(" (%.1f MB)", float64(n)/(1<<20))
+}
+
+// errorDeRespuesta convierte una respuesta de error en un ErrOrigen con el motivo que dio
+// el servidor (problem+json de Flowless: «detail»; o el comienzo del texto), no solo el número.
+func errorDeRespuesta(res *http.Response, quien string) error {
+	b, _ := io.ReadAll(io.LimitReader(res.Body, 1<<16))
+	var p struct {
+		Type, Title, Detail, Mensaje, Code string
+	}
+	_ = json.Unmarshal(b, &p)
+	codigo := codigoDelProblema(p.Code, p.Type)
+	motivo := firstNonEmpty(p.Mensaje, p.Detail, p.Title)
+	if motivo == "" && strings.Contains(res.Header.Get("Content-Type"), "text/plain") {
+		motivo = strings.TrimSpace(string(b))
+		if len(motivo) > 200 {
+			motivo = motivo[:200] + "…"
+		}
+	}
+	msg := fmt.Sprintf("%s respondió %d", quien, res.StatusCode)
+	if motivo != "" {
+		msg += ": " + motivo
+	}
+	return &ErrOrigen{Status: res.StatusCode, Codigo: codigo, Mensaje: msg}
 }

@@ -81,7 +81,7 @@ func esperarManifiesto(t *Tarea, u string, plazo, cada time.Duration) (Manifiest
 	fin := time.Now().Add(plazo)
 	avisado := false
 	for {
-		req, _ := http.NewRequest(http.MethodGet, u, nil)
+		req, _ := http.NewRequestWithContext(t.Contexto(), http.MethodGet, u, nil)
 		req.Header.Set("User-Agent", "FlowlessInstall/"+Version)
 		res, err := cli.Do(req)
 		if err == nil {
@@ -94,17 +94,21 @@ func esperarManifiesto(t *Tarea, u string, plazo, cada time.Duration) (Manifiest
 				return m, nil
 			}
 			if res.StatusCode != http.StatusNotFound && res.StatusCode < 500 {
-				return m, fmt.Errorf("GitHub respondió %d al pedir el código", res.StatusCode)
+				return m, fmt.Errorf("GitHub respondió %d al pedir el manifiesto del código (%s)", res.StatusCode, u)
 			}
+		} else if t.Contexto().Err() != nil {
+			return m, ErrDetenida
 		}
 		if !avisado {
 			t.Linea("GitHub todavía está publicando esta versión del código (tarda unos minutos después de cada publicación): espero…")
 			avisado = true
 		}
 		if time.Now().After(fin) {
-			return m, fmt.Errorf("esta versión del código todavía no está publicada en GitHub. Vuelve a intentarlo en unos minutos (o avisa a quien te dio el token)")
+			return m, fmt.Errorf("esta versión del código todavía no está publicada en GitHub (%s). Vuelve a intentarlo en unos minutos (o avisa a quien te dio el token)", u)
 		}
-		time.Sleep(cada)
+		if err := t.Esperar(cada); err != nil {
+			return m, err
+		}
 	}
 }
 
@@ -169,6 +173,7 @@ func codigoDeGitHub(t *Tarea, o *Origen, c CodigoInfo, zip string, espera, cada 
 	if !esCommit(m.Commit) {
 		return fmt.Errorf("el manifiesto del código no dice qué versión es")
 	}
+	t.Linea("Versión publicada: %s. Pido su llave a %s…", m.Commit[:8], o.Base)
 	l, err := o.Llave(m.Commit)
 	if err != nil {
 		return err

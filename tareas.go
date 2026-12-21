@@ -3,8 +3,11 @@ package main
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -23,9 +26,33 @@ type Tarea struct {
 	Error  string   `json:"error"`
 	Inicio string   `json:"inicio"`
 	Fin    string   `json:"fin"`
+	// Accion: qué le conviene hacer a la persona tras un fallo («token», «repetir»…): la
+	// interfaz pone ese botón junto al error. La fija un ErrAccion.
+	Accion string `json:"accion"`
 	// Eco: además del registro, cada línea se escribe aquí (el despliegue, en la consola del job).
 	Eco io.Writer `json:"-"`
+
+	ctx     context.Context
+	cancel  context.CancelFunc
+	archivo *os.File // registro en disco: se puede ver aunque se cierre el programa
 }
+
+// ErrAccion es un error que ya sabe qué botón ofrecer («token»: usar otro token;
+// «cero»: empezar de cero; «repetir»: repetir el paso desde el principio).
+type ErrAccion struct {
+	Mensaje string
+	Accion  string
+}
+
+func (e *ErrAccion) Error() string { return e.Mensaje }
+
+func (e *ErrAccion) AccionSugerida() string { return e.Accion }
+
+// ErrDetenida: la persona pidió detener la tarea.
+var ErrDetenida = errors.New("se detuvo a pedido tuyo: lo hecho se conserva y se puede seguir cuando quieras")
+
+// carpetaRegistros: los registros de cada tarea (los de la instalación sobreviven a un cierre).
+func carpetaRegistros() string { return filepath.Join(carpetaEstado(), "registros") }
 
 type Tareas struct {
 	mu    sync.Mutex
@@ -37,22 +64,96 @@ func NuevasTareas() *Tareas { return &Tareas{todas: map[string]*Tarea{}} }
 // Lanzar corre fn en segundo plano y devuelve la tarea (para seguirla).
 func (ts *Tareas) Lanzar(titulo string, fn func(t *Tarea) error) *Tarea {
 	t := &Tarea{ID: aleatorio(6), Titulo: titulo, Estado: "corriendo", Pct: -1, Inicio: time.Now().Format(time.RFC3339)}
+	t.ctx, t.cancel = context.WithCancel(context.Background())
+	if os.MkdirAll(carpetaRegistros(), 0o700) == nil {
+		nombre := time.Now().Format("2006-01-02_150405") + "_" + nombreArchivo(titulo) + ".log"
+		if f, err := os.OpenFile(filepath.Join(carpetaRegistros(), nombre), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600); err == nil {
+			t.archivo = f
+			fmt.Fprintf(f, "Flowless Install %s · %s · %s\n", Version, titulo, t.Inicio)
+		}
+	}
 	ts.mu.Lock()
 	ts.todas[t.ID] = t
 	ts.mu.Unlock()
 	go func() {
 		err := fn(t)
+		if err == nil && t.ctx.Err() != nil {
+			err = ErrDetenida
+		}
+		if err != nil && t.ctx.Err() != nil && !errors.Is(err, ErrDetenida) {
+			err = fmt.Errorf("%w (%v)", ErrDetenida, err)
+		}
+		if err != nil {
+			t.Linea("✗ %v", err) // también en el registro: se ve en «Ver el detalle» y en el archivo
+		}
 		t.mu.Lock()
 		defer t.mu.Unlock()
 		t.Fin = time.Now().Format(time.RFC3339)
 		if err != nil {
 			t.Estado = "fallo"
+			if errors.Is(err, ErrDetenida) {
+				t.Estado = "detenida"
+			}
 			t.Error = err.Error()
+			var ac interface{ AccionSugerida() string }
+			if errors.As(err, &ac) {
+				t.Accion = ac.AccionSugerida()
+			}
 		} else {
 			t.Estado = "ok"
 		}
+		if t.archivo != nil {
+			fmt.Fprintf(t.archivo, "── %s %s %s\n", t.Fin, t.Estado, t.Error)
+			t.archivo.Close()
+			t.archivo = nil
+		}
+		t.cancel()
 	}()
 	return t
+}
+
+// Detener pide a la tarea que se detenga: el comando en curso se corta y las esperas terminan.
+func (t *Tarea) Detener() { t.cancel() }
+
+// Contexto: el de la tarea (se cancela al detenerla). Una tarea armada a mano (pruebas) usa uno vacío.
+func (t *Tarea) Contexto() context.Context {
+	if t.ctx == nil {
+		return context.Background()
+	}
+	return t.ctx
+}
+
+// Esperar duerme `d` salvo que la tarea se detenga (devuelve ErrDetenida).
+func (t *Tarea) Esperar(d time.Duration) error {
+	select {
+	case <-time.After(d):
+		return nil
+	case <-t.Contexto().Done():
+		return ErrDetenida
+	}
+}
+
+// Archivo: la ruta del registro en disco de la tarea ("" si no se pudo crear).
+func (t *Tarea) Archivo() string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.archivo == nil {
+		return ""
+	}
+	return t.archivo.Name()
+}
+
+func nombreArchivo(s string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(s) {
+		switch {
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9':
+			b.WriteRune(r)
+		case r == ' ' || r == '-':
+			b.WriteRune('-')
+		}
+	}
+	return strings.Trim(b.String(), "-")
 }
 
 func (ts *Tareas) Buscar(id string) *Tarea {
@@ -66,6 +167,9 @@ func (t *Tarea) Linea(format string, a ...any) {
 	defer t.mu.Unlock()
 	linea := fmt.Sprintf(format, a...)
 	t.Lineas = append(t.Lineas, linea)
+	if t.archivo != nil {
+		fmt.Fprintf(t.archivo, "%s %s\n", time.Now().Format("15:04:05"), linea)
+	}
 	if t.Eco != nil {
 		fmt.Fprintln(t.Eco, linea)
 	}
@@ -97,7 +201,7 @@ func (t *Tarea) Vista(desde int) map[string]any {
 		desde = 0
 	}
 	return map[string]any{
-		"id": t.ID, "titulo": t.Titulo, "estado": t.Estado, "paso": t.Paso, "error": t.Error, "pct": t.Pct,
+		"id": t.ID, "titulo": t.Titulo, "estado": t.Estado, "paso": t.Paso, "error": t.Error, "pct": t.Pct, "accion": t.Accion,
 		"lineas": append([]string(nil), t.Lineas[desde:]...), "total": len(t.Lineas),
 	}
 }
@@ -106,7 +210,7 @@ func (t *Tarea) Vista(desde int) map[string]any {
 // (si no es nil) se le pasa por la entrada estándar: así viaja una contraseña,
 // nunca como argumento. `ocultar` se enmascara si aparece en la salida.
 func (t *Tarea) Correr(dir string, env []string, stdin io.Reader, timeout time.Duration, ocultar []string, nombre string, args ...string) error {
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	ctx, cancel := context.WithTimeout(t.Contexto(), timeout)
 	defer cancel()
 	cmd := comandoCtx(ctx, nombre, args...)
 	sinVentana(cmd)
@@ -130,6 +234,9 @@ func (t *Tarea) Correr(dir string, env []string, stdin io.Reader, timeout time.D
 		t.Linea("%s", mascara(sc.Text(), ocultar))
 	}
 	if err := cmd.Wait(); err != nil {
+		if t.Contexto().Err() != nil {
+			return ErrDetenida
+		}
 		if ctx.Err() == context.DeadlineExceeded {
 			return fmt.Errorf("%s tardó más de %s", nombre, timeout)
 		}

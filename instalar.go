@@ -166,16 +166,24 @@ func (a *App) Instalar(t *Tarea) error {
 	if len(pasos) == 0 {
 		return fmt.Errorf("elige qué instalar primero")
 	}
+	a.Estado.Cambiar(func(s *Estado) { s.UltimoError = nil })
 	for _, p := range pasos {
 		if a.Estado.Copia().Hechos[p.clave] {
 			t.Linea("✓ %s (ya hecho)", p.titulo)
 			continue
 		}
+		if t.Contexto().Err() != nil {
+			return ErrDetenida
+		}
 		t.Fase(p.titulo)
 		if err := p.fn(t); err != nil {
+			if t.Contexto().Err() != nil || errors.Is(err, ErrDetenida) {
+				return ErrDetenida
+			}
 			if p.tolerante {
 				t.Linea("⚠ %s no salió (%v): se sigue; se puede repetir desde el panel.", p.titulo, err)
 			} else {
+				a.anotarError(t, p, err)
 				return fmt.Errorf("%s: %w", p.titulo, err)
 			}
 		}
@@ -185,6 +193,21 @@ func (a *App) Instalar(t *Tarea) error {
 	a.Estado.Cambiar(func(s *Estado) { s.Instalado = true; s.Paso = "listo" })
 	t.Linea("Flowless quedó instalado: %s", a.Estado.Copia().URL)
 	return nil
+}
+
+// anotarError guarda el último fallo en el avance: al volver a abrir el programa se sigue
+// viendo qué pasó (y qué hacer), aunque la tarea ya no exista en memoria.
+func (a *App) anotarError(t *Tarea, p pasoInst, err error) {
+	ue := &UltimoError{Paso: p.clave, Titulo: p.titulo, Mensaje: err.Error(), Fecha: time.Now().Format(time.RFC3339), Registro: t.Archivo()}
+	var ac interface{ AccionSugerida() string }
+	if errors.As(err, &ac) {
+		ue.Accion = ac.AccionSugerida()
+	}
+	var eo *ErrOrigen
+	if errors.As(err, &eo) {
+		ue.Tecnico = fmt.Sprintf("respuesta %d · %s", eo.Status, def(eo.Codigo, "sin código"))
+	}
+	a.Estado.Cambiar(func(s *Estado) { s.UltimoError = ue })
 }
 
 func (a *App) pila() *Pila {
@@ -257,7 +280,9 @@ func esperarCodigo(t *Tarea, a *App, o *Origen, plazo, cada time.Duration) error
 		if time.Now().After(fin) {
 			return fmt.Errorf("%s no terminó de preparar el código. Vuelve a intentarlo en unos minutos (o avisa a quien te dio el token)", d.OrigenNombre)
 		}
-		time.Sleep(cada)
+		if err := t.Esperar(cada); err != nil {
+			return err
+		}
 		c, err := o.EstadoCodigo()
 		if err != nil {
 			var eo *ErrOrigen
@@ -399,7 +424,7 @@ func (a *App) origen() (*Origen, error) {
 	}
 	o.Sesion = a.Estado.Secretos().Sesion
 	if o.Sesion == "" {
-		return nil, fmt.Errorf("la sesión con el Flowless de origen se perdió: pide un token nuevo")
+		return nil, &ErrAccion{Mensaje: "la sesión con el Flowless de origen se perdió: usa otro token (lo ya hecho se conserva)", Accion: "token"}
 	}
 	return o, nil
 }
@@ -411,7 +436,9 @@ func esperarBaseDocker(t *Tarea, dir string, timeout time.Duration) error {
 		if err := t.Correr(dir, nil, nil, 20*time.Second, nil, "docker", "compose", "exec", "-T", "postgres", "pg_isready", "-U", usuario, "-d", base); err == nil {
 			return nil
 		}
-		time.Sleep(3 * time.Second)
+		if err := t.Esperar(3 * time.Second); err != nil {
+			return err
+		}
 	}
 	return fmt.Errorf("PostgreSQL no respondió en %s", timeout)
 }

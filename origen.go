@@ -90,6 +90,19 @@ type ErrOrigen struct {
 
 func (e *ErrOrigen) Error() string { return e.Mensaje }
 
+// AccionSugerida: una sesión que el origen ya no reconoce (token revocado, vencido o
+// usado en otro equipo) solo se arregla con otro token; lo demás, reintentando.
+func (e *ErrOrigen) AccionSugerida() string {
+	if e.SesionInvalida() {
+		return "token"
+	}
+	return ""
+}
+
+func (e *ErrOrigen) SesionInvalida() bool {
+	return e.Status == 401 || e.Codigo == "install_session" || e.Codigo == "install_token"
+}
+
 func (o *Origen) pedir(metodo, ruta string, cuerpo any, salida any) error {
 	var rd io.Reader
 	if cuerpo != nil {
@@ -114,8 +127,8 @@ func (o *Origen) pedir(metodo, ruta string, cuerpo any, salida any) error {
 	b, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
 	if res.StatusCode >= 400 {
 		var p struct {
-			Type, Title, Detail, Mensaje string
-			Restantes                    int
+			Type, Title, Detail, Mensaje, Code string
+			Restantes                          int
 		}
 		_ = json.Unmarshal(b, &p)
 		msg := firstNonEmpty(p.Mensaje, p.Detail, p.Title)
@@ -129,10 +142,7 @@ func (o *Origen) pedir(metodo, ruta string, cuerpo any, salida any) error {
 				msg = fmt.Sprintf("el Flowless de origen respondió %d", res.StatusCode)
 			}
 		}
-		codigo := p.Type
-		if i := strings.LastIndex(codigo, "/"); i >= 0 {
-			codigo = codigo[i+1:]
-		}
+		codigo := codigoDelProblema(p.Code, p.Type)
 		return &ErrOrigen{Status: res.StatusCode, Codigo: codigo, Mensaje: msg, Restantes: p.Restantes}
 	}
 	if salida != nil {
@@ -222,6 +232,18 @@ func raizDelCodigo(zipPath string) (string, error) {
 		return "", fmt.Errorf("el .zip no trae una instancia de Flowless (no tiene composer.json)")
 	}
 	return mejor, nil
+}
+
+// codigoDelProblema: el código del error de Flowless («install_session»). Viene en «code» y,
+// con guiones, al final de «type» (…/errors/install-session).
+func codigoDelProblema(code, tipo string) string {
+	if code != "" {
+		return code
+	}
+	if i := strings.LastIndex(tipo, "/"); i >= 0 {
+		tipo = tipo[i+1:]
+	}
+	return strings.ReplaceAll(tipo, "-", "_")
 }
 
 func firstNonEmpty(s ...string) string {

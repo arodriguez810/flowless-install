@@ -40,6 +40,18 @@ type Datos struct {
 	Opciones     map[string]bool `json:"opciones"`
 	Instalado    bool            `json:"instalado"`
 	Paso         string          `json:"paso"`
+	// UltimoError: el último paso que falló, con su motivo y qué hacer (se ve al volver a abrir).
+	UltimoError *UltimoError `json:"ultimo_error,omitempty"`
+}
+
+type UltimoError struct {
+	Paso     string `json:"paso"`
+	Titulo   string `json:"titulo"`
+	Mensaje  string `json:"mensaje"`
+	Accion   string `json:"accion,omitempty"` // token | repetir | cero
+	Tecnico  string `json:"tecnico,omitempty"`
+	Fecha    string `json:"fecha"`
+	Registro string `json:"registro,omitempty"` // el archivo con el registro completo
 }
 
 type CodigoInfo struct {

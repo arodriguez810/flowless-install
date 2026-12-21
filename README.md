@@ -55,6 +55,22 @@ comprobar la contraseña. Así ese servidor no carga con las descargas, y el có
 
 Al terminar, el mismo programa es el **panel de Flowless Dev**: abrir Flowless, los correos de prueba, iniciar o detener cada servicio, ver su registro y correr el mantenimiento (migraciones, dependencias, compilar la interfaz). En Windows arranca solo con la sesión (se puede apagar) y deja un acceso «Flowless Dev» en el escritorio.
 
+## Si algo sale mal
+
+Abajo de cada pantalla está **«¿Algo no va bien?»**:
+
+- **Diagnóstico**: prueba cada pieza (este programa, el Flowless de origen y tu token, el código publicado en
+  GitHub, la carpeta) y dice en concreto qué falla y qué hacer. «Copiar el diagnóstico» lo deja listo para enviarlo.
+- **Usar otro token**: si el token se revocó, venció o se usó en otro equipo. **Lo ya hecho se conserva**: con
+  el token nuevo se sigue donde ibas.
+- **Empezar de cero**: olvida el avance y, si quieres, borra el código descargado, la base de datos o las
+  herramientas (solo dentro de la carpeta de Flowless).
+- **Detener** lo que corre, **Repetir** un paso (y los siguientes) o repetirlo **desde el principio**.
+- **Registros de la instalación**: cada intento queda en un archivo, aunque cierres el programa.
+
+Si el programa ni siquiera abre su ventana, ejecútalo con `--reiniciar` (olvida el avance; las carpetas no se
+tocan). En Windows: tecla Windows + R y escribe la ruta del archivo seguida de ` --reiniciar`.
+
 ## En un servidor Linux sin pantalla
 
 ```bash

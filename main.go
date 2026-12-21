@@ -11,6 +11,7 @@
 //	flowless-install --servicios      levanta los servicios de la PC de desarrollo
 //	flowless-install --sin-ventana    no abre ventana (arranque con Windows)
 //	flowless-install --consola        imprime la dirección (servidores sin escritorio)
+//	flowless-install --reiniciar      olvida el avance (si la ventana no abre o quedó trabada)
 package main
 
 import (
@@ -79,7 +80,12 @@ func main() {
 	base := flag.String("base", "", "con --servicios: modo servicio de un servidor Windows (lo lanza la tarea «Flowless»)")
 	desplegar := flag.Bool("desplegar", false, "con --base: despliega la rama (lo corre el workflow del CI/CD en el servidor)")
 	rama := flag.String("rama", "main", "con --desplegar: la rama que se despliega")
+	reiniciar := flag.Bool("reiniciar", false, "olvida el avance de la instalación y abre el programa desde el principio")
 	flag.Parse()
+
+	if *reiniciar {
+		reiniciarDesdeLinea()
+	}
 
 	if *desplegar {
 		m, err := leerManifiesto(manifiestoJSON)

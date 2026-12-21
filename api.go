@@ -126,10 +126,19 @@ func (a *App) Rutas(mux *http.ServeMux) {
 			return nil, err
 		}
 		a.Estado.Cambiar(func(s *Estado) {
+			// Otro token del MISMO origen conserva lo hecho; de otro origen, el código es otro.
+			if s.Origen != "" && s.Origen != o.Base {
+				delete(s.Hechos, "codigo")
+				delete(s.Hechos, "env")
+			}
+			if s.Perfil != "" && !perfilAdmitido(s.Perfil, c.Perfil) {
+				s.Perfil, s.Hechos = "", map[string]bool{}
+			}
 			s.Origen, s.OrigenNombre, s.PerfilToken = o.Base, def(c.Origen.Nombre, o.Base), c.Perfil
 			s.AdminNombre, s.AdminCorreo, s.SesionVence = c.Administrador.Nombre, c.Administrador.Correo, c.SesionVence
 			s.Codigo = c.Codigo
 			s.ClaveOK, s.Paso = false, "clave"
+			s.UltimoError = nil
 			s.sec.Sesion, s.sec.Hash = c.Sesion, ""
 		})
 		return a.Estado.Copia(), nil
@@ -191,6 +200,61 @@ func (a *App) Rutas(mux *http.ServeMux) {
 		a.tarea = t.ID
 		return t.Vista(0), nil
 	})
+
+	// ── Salir de un atasco ────────────────────────────────────────────────
+
+	h("/api/detener", func(r *http.Request) (any, error) {
+		a.detenerTarea(20 * time.Second)
+		return map[string]any{"ok": true}, nil
+	})
+
+	// Usar otro token: olvida la sesión con el origen, conserva lo hecho.
+	h("/api/otro-token", func(r *http.Request) (any, error) {
+		a.detenerTarea(20 * time.Second)
+		a.Estado.OtroToken()
+		return a.Estado.Copia(), nil
+	})
+
+	// Repetir un paso (y los que le siguen); con limpiar, desde el principio (se borra lo que dejó).
+	h("/api/repetir", func(r *http.Request) (any, error) {
+		var in struct {
+			Paso    string
+			Limpiar bool
+		}
+		if err := leer(r, &in); err != nil {
+			return nil, err
+		}
+		a.detenerTarea(20 * time.Second)
+		d := a.Estado.Copia()
+		pasos := a.pasosDe(d.Perfil)
+		i := -1
+		for n, p := range pasos {
+			if p.clave == in.Paso {
+				i = n
+			}
+		}
+		if i < 0 {
+			return nil, errorf("ese paso no existe en esta instalación")
+		}
+		a.Estado.Cambiar(func(s *Estado) {
+			for _, p := range pasos[i:] {
+				delete(s.Hechos, p.clave)
+			}
+			s.Instalado, s.UltimoError = false, nil
+		})
+		if !in.Limpiar {
+			return a.Estado.Copia(), nil
+		}
+		paso := in.Paso
+		t := a.Tareas.Lanzar("Preparar para repetir", func(t *Tarea) error { return a.limpiarPaso(t, paso) })
+		return t.Vista(0), nil
+	})
+
+	h("/api/diagnostico", func(r *http.Request) (any, error) {
+		return map[string]any{"pruebas": a.Diagnostico()}, nil
+	})
+
+	h("/api/sesion", func(r *http.Request) (any, error) { return a.ComprobarSesion(), nil })
 
 	h("/api/tarea", func(r *http.Request) (any, error) {
 		t := a.Tareas.Buscar(r.URL.Query().Get("id"))
@@ -328,6 +392,11 @@ func (a *App) Rutas(mux *http.ServeMux) {
 			return map[string]any{"ok": true}, AbrirCarpeta(def(d.Carpeta, d.Base))
 		case "logs":
 			return map[string]any{"ok": true}, AbrirCarpeta(filepath.Join(d.Base, "logs"))
+		case "registros":
+			_ = os.MkdirAll(carpetaRegistros(), 0o700)
+			return map[string]any{"ok": true}, AbrirCarpeta(carpetaRegistros())
+		case "avance":
+			return map[string]any{"ok": true}, AbrirCarpeta(carpetaEstado())
 		}
 		if d.URL == "" {
 			return nil, errorf("todavía no hay dirección de la instancia")
@@ -335,13 +404,41 @@ func (a *App) Rutas(mux *http.ServeMux) {
 		return map[string]any{"ok": true}, AbrirEnNavegador(d.URL)
 	})
 
+	// Empezar de cero: olvida el avance; con «borrar», además quita lo elegido de la carpeta.
 	h("/api/olvidar", func(r *http.Request) (any, error) {
-		if a.nativo() && a.sup != nil {
-			a.sup.DetenerTodo()
+		var in struct{ Borrar []string }
+		_ = leer(r, &in)
+		a.detenerTarea(20 * time.Second)
+		if len(in.Borrar) == 0 {
+			if a.nativo() && a.sup != nil {
+				a.sup.DetenerTodo()
+			}
+			a.Estado.Olvidar()
+			a.sup = nil
+			return a.Estado.Copia(), nil
 		}
-		a.Estado.Olvidar()
-		a.sup = nil
-		return a.Estado.Copia(), nil
+		borrar := in.Borrar
+		t := a.Tareas.Lanzar("Empezar de cero", func(t *Tarea) error {
+			if err := a.Borrar(t, borrar); err != nil {
+				return err
+			}
+			a.Estado.Olvidar()
+			a.sup = nil
+			return nil
+		})
+		return t.Vista(0), nil
+	})
+
+	// Qué se puede borrar al empezar de cero (según lo que se está instalando).
+	h("/api/borrables", func(r *http.Request) (any, error) {
+		d := a.Estado.Copia()
+		var out []string
+		for _, k := range []string{"codigo", "base", "herramientas"} {
+			if borrables[d.Perfil][k] != nil {
+				out = append(out, k)
+			}
+		}
+		return map[string]any{"opciones": out, "bloqueado": d.Instalado && esProd(d.Perfil), "base": d.Base}, nil
 	})
 
 	h("/api/salir", func(r *http.Request) (any, error) {

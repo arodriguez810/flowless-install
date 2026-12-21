@@ -1,5 +1,6 @@
 ## Novedades de la 0.2
 
+- **0.2.6 — salir de cualquier atasco sin pedir otra versión**: abajo de cada pantalla, «¿Algo no va bien?» con **Diagnóstico** (prueba el origen, tu token, el código publicado y la carpeta, y dice qué falla), **Usar otro token** (conserva lo ya hecho), **Empezar de cero** (y, si quieres, borrar el código, la base o las herramientas), **Detener**, **Repetir** un paso y los registros guardados en disco. Un token revocado o vencido se avisa al abrir y el error dice el motivo exacto del servidor (antes: «no se pudo descargar el código»). `--reiniciar` olvida el avance si la ventana no abre.
 - **0.2.5**: el código siempre es la última versión publicada (el Flowless de origen ya no tiene que saber cuál es: solo entrega su llave). Arreglado: el paso «Código de Flowless» esperaba 15 minutos y terminaba con «no terminó de preparar el código».
 - **El código se baja de GitHub, no del servidor de origen** (0.2.4): se descarga cifrado de este repositorio (release «codigo»); el Flowless de origen solo comprueba la contraseña, entrega la llave y anota el estado. Se comprueba la firma antes de abrirlo.
 - **Se actualiza solo**: al abrirse revisa si hay una versión más nueva, la baja comprobando su huella y se vuelve a abrir ya actualizado (desde la 0.2.3; quien tenga una anterior la baja una última vez).

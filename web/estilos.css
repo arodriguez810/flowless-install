@@ -76,3 +76,23 @@ input[type=text], input[type=password], input[type=number], input[type=email] { 
 .grande { font-size: 18px; letter-spacing: .02em; }
 details summary { cursor: pointer; color: var(--gris); font-size: 13px; margin-top: 8px; }
 .tarjeta.aviso { border-color: var(--aviso); background: var(--aviso-claro); } .tarjeta.aviso h2 { color: var(--aviso); } code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .9em; }
+/* ¿Algo no va bien? */
+.ayuda { margin-top: 26px; } .ayuda > summary { font-size: 14px; }
+.ayuda .tarjeta { margin-top: 10px; }
+.diag { list-style: none; padding: 0; margin: 8px 0 12px; }
+.diag li { display: grid; grid-template-columns: 24px 1fr; gap: 10px; padding: 9px 0; border-top: 1px solid var(--linea); }
+.diag li:first-child { border-top: 0; }
+.diag li small { display: block; color: var(--gris); margin: 2px 0 6px; word-break: break-word; }
+.diag .ic { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 700; background: var(--linea); color: var(--gris); }
+.diag li.d-ok .ic { background: var(--ok-claro); color: var(--ok); }
+.diag li.d-mal .ic { background: var(--mal-claro); color: var(--mal); }
+.diag li.d-aviso .ic { background: var(--aviso-claro); color: var(--aviso); }
+.crece { flex: 1; }
+.enlace { border: 0; background: none; color: var(--marca); cursor: pointer; font-size: 13px; text-decoration: underline; padding: 0; }
+.btn.peligro { background: var(--mal); } .btn.peligro:hover { background: #7f1d1d; }
+.malo .btn.sec { background: #fff; }
+@media (prefers-color-scheme: dark) {
+  .btn.sec { color: #f9a8d4; border-color: #f9a8d4; }
+  .malo .btn.sec { background: transparent; }
+  .enlace { color: #f9a8d4; }
+}
