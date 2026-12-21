@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"time"
@@ -44,13 +45,21 @@ type ManifiestoCodigo struct {
 	Firma         string `json:"firma"`
 }
 
-// Llave pide al origen la llave del código (solo con la contraseña ya comprobada).
-func (o *Origen) Llave() (Llave, error) {
+// Llave pide al origen la llave de ESE commit (solo con la contraseña ya comprobada).
+func (o *Origen) Llave(commit string) (Llave, error) {
 	var r struct {
 		Llave Llave `json:"llave"`
 	}
-	err := o.pedir(http.MethodGet, "codigo/llave", nil, &r)
+	err := o.pedir(http.MethodGet, "codigo/llave?commit="+commit, nil, &r)
 	return r.Llave, err
+}
+
+func esCommit(c string) bool {
+	if len(c) != 40 {
+		return false
+	}
+	_, err := hex.DecodeString(c)
+	return err == nil
 }
 
 // urlDeGitHub: el código solo se baja del repositorio de Flowless Install (nunca de otro
@@ -145,33 +154,32 @@ func Descifrar(cifrado, destino string, l Llave) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
-// codigoDeGitHub baja el código cifrado, comprueba su firma, lo descifra y deja el .zip en `zip`.
+// codigoDeGitHub lee qué versión está publicada (el manifiesto que da el origen: «ultimo.json»),
+// pide al origen la llave de ESA versión, baja el cifrado, comprueba su firma, lo descifra y deja
+// el .zip en `zip`. El origen no tiene que saber su propio commit (detrás de IIS git no responde).
 func codigoDeGitHub(t *Tarea, o *Origen, c CodigoInfo, zip string, espera, cada time.Duration) error {
-	archCifrado, err := archivoDelRelease(c.URL)
-	if err != nil {
-		return err
-	}
 	archManifiesto, err := archivoDelRelease(c.Manifiesto)
 	if err != nil {
 		return err
-	}
-	l, err := o.Llave()
-	if err != nil {
-		return err
-	}
-	if l.Commit != c.Commit {
-		return fmt.Errorf("la llave que entregó el Flowless de origen es de otra versión del código: vuelve a empezar con un token nuevo")
 	}
 	m, err := esperarManifiesto(t, urlDeGitHub+archManifiesto, espera, cada)
 	if err != nil {
 		return err
 	}
-	if m.Commit != c.Commit {
-		return fmt.Errorf("el código publicado no es el que corresponde a este token")
+	if !esCommit(m.Commit) {
+		return fmt.Errorf("el manifiesto del código no dice qué versión es")
 	}
+	l, err := o.Llave(m.Commit)
+	if err != nil {
+		return err
+	}
+	if l.Commit != m.Commit {
+		return fmt.Errorf("la llave que entregó el Flowless de origen es de otra versión del código: vuelve a empezar con un token nuevo")
+	}
+	carpeta := path.Dir(archManifiesto) // el release («codigo»)
 	cifrado := zip + ".cifrado"
-	t.Linea("Descargando «%s» desde el repositorio de Flowless Install (%s).", c.Nombre, tamano(m.PesoCifrado))
-	if err := Descargar(t, []string{urlDeGitHub + archCifrado}, cifrado, m.Sha256Cifrado, nil); err != nil {
+	t.Linea("Descargando el código de Flowless (versión %s) desde el repositorio de Flowless Install%s.", m.Commit[:8], tamano(m.PesoCifrado))
+	if err := Descargar(t, []string{urlDeGitHub + carpeta + "/flowless-" + m.Commit + ".cifrado"}, cifrado, m.Sha256Cifrado, nil); err != nil {
 		return err
 	}
 	kf, _ := hex.DecodeString(l.Firmar)

@@ -28,16 +28,16 @@ func TestVersiones(t *testing.T) {
 	}
 }
 
-// Los nombres tienen que ser EXACTAMENTE los que publica .github/workflows/compilar.yml.
+// Los nombres tienen que ser EXACTAMENTE los que publica publicar.sh.
 func TestNombresComoLosPublicaElFlujo(t *testing.T) {
-	flujo, err := os.ReadFile(".github/workflows/compilar.yml")
+	flujo, err := os.ReadFile("publicar.sh")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, p := range [][2]string{{"windows", "amd64"}, {"windows", "arm64"}, {"linux", "amd64"}, {"linux", "arm64"}, {"darwin", "arm64"}, {"darwin", "amd64"}} {
 		n := NombreDelEjecutable(p[0], p[1])
 		if !strings.Contains(string(flujo), n) {
-			t.Errorf("%s/%s → %s, que el flujo no publica", p[0], p[1], n)
+			t.Errorf("%s/%s → %s, que publicar.sh no publica", p[0], p[1], n)
 		}
 	}
 }

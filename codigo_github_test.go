@@ -60,12 +60,12 @@ func TestCodigoDesdeGitHubCifrado(t *testing.T) {
 	var pidioLlave atomic.Int32
 	gh := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
-		case strings.HasSuffix(r.URL.Path, ".json") && !listo.Load():
+		case strings.HasSuffix(r.URL.Path, "/codigo/ultimo.json") && !listo.Load():
 			listo.Store(true) // la primera vez todavía no está publicado
 			w.WriteHeader(404)
-		case strings.HasSuffix(r.URL.Path, ".json"):
+		case strings.HasSuffix(r.URL.Path, "/codigo/ultimo.json"):
 			_, _ = w.Write([]byte(manifiesto))
-		case strings.HasSuffix(r.URL.Path, ".cifrado"):
+		case strings.HasSuffix(r.URL.Path, "/codigo/flowless-"+commit+".cifrado"):
 			_, _ = w.Write(cif)
 		default:
 			w.WriteHeader(404)
@@ -73,7 +73,7 @@ func TestCodigoDesdeGitHubCifrado(t *testing.T) {
 	}))
 	defer gh.Close()
 	origen := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/api/instalacion/v1/codigo/llave" && r.Header.Get("Authorization") == "Bearer fis_1" {
+		if r.URL.Path == "/api/instalacion/v1/codigo/llave" && r.URL.Query().Get("commit") == commit && r.Header.Get("Authorization") == "Bearer fis_1" {
 			pidioLlave.Add(1)
 			_, _ = w.Write([]byte(`{"llave":{"commit":"` + commit + `","cifrar":"` + l.Cifrar + `","firmar":"` + l.Firmar + `","iv":"` + l.IV + `"}}`))
 			return
@@ -86,8 +86,8 @@ func TestCodigoDesdeGitHubCifrado(t *testing.T) {
 
 	o, _ := NuevoOrigen(origen.URL)
 	o.Sesion = "fis_1"
-	base := "https://github.com/" + RepoPublico + "/releases/download/codigo/flowless-" + commit
-	c := CodigoInfo{Disponible: true, Fuente: "github", Commit: commit, Nombre: "Código", URL: base + ".cifrado", Manifiesto: base + ".json"}
+	// El origen NO dice su commit: solo dónde está la última versión publicada.
+	c := CodigoInfo{Disponible: true, Fuente: "github", Nombre: "Código", Manifiesto: "https://github.com/" + RepoPublico + "/releases/download/codigo/ultimo.json"}
 	zip := filepath.Join(dir, "descargas", "flowless.zip")
 	if err := codigoDeGitHub(&Tarea{Pct: -1}, o, c, zip, 5*time.Second, 10*time.Millisecond); err != nil {
 		t.Fatal(err)
@@ -115,7 +115,7 @@ func TestCodigoDesdeGitHubCifrado(t *testing.T) {
 
 	// Solo del repositorio de Flowless Install: otra dirección se rechaza.
 	otro := c
-	otro.URL = "https://example.com/flowless.cifrado"
+	otro.Manifiesto = "https://example.com/ultimo.json"
 	if err := codigoDeGitHub(&Tarea{Pct: -1}, o, otro, zip2, time.Second, 10*time.Millisecond); err == nil {
 		t.Fatal("debió rechazar una dirección fuera del repositorio")
 	}

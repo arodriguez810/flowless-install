@@ -1,5 +1,6 @@
 ## Novedades de la 0.2
 
+- **0.2.5**: el código siempre es la última versión publicada (el Flowless de origen ya no tiene que saber cuál es: solo entrega su llave). Arreglado: el paso «Código de Flowless» esperaba 15 minutos y terminaba con «no terminó de preparar el código».
 - **El código se baja de GitHub, no del servidor de origen** (0.2.4): se descarga cifrado de este repositorio (release «codigo»); el Flowless de origen solo comprueba la contraseña, entrega la llave y anota el estado. Se comprueba la firma antes de abrirlo.
 - **Se actualiza solo**: al abrirse revisa si hay una versión más nueva, la baja comprobando su huella y se vuelve a abrir ya actualizado (desde la 0.2.3; quien tenga una anterior la baja una última vez).
 - **Si el Flowless de origen no pudo preparar el código**, se dice por qué en vez de esperar 15 minutos.

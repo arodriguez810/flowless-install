@@ -205,9 +205,9 @@ func (a *App) obtenerCodigo(t *Tarea, destino string) error {
 	}
 	d := a.Estado.Copia()
 	var zip string
-	if d.Codigo.Fuente == "github" && len(d.Codigo.Commit) >= 12 {
+	if d.Codigo.Fuente == "github" {
 		// Del repositorio de Flowless Install, cifrado: el origen solo da la llave.
-		zip = filepath.Join(d.Base, "descargas", "flowless-"+d.Codigo.Commit[:12]+".zip")
+		zip = filepath.Join(d.Base, "descargas", "flowless-codigo.zip")
 		if err := codigoDeGitHub(t, o, d.Codigo, zip, 25*time.Minute, 15*time.Second); err != nil {
 			return err
 		}
